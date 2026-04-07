@@ -1,0 +1,45 @@
+# SafiriKenya — InfinityFree .htaccess
+# Upload this to your root directory (htdocs/)
+
+Options -Indexes
+
+# ── Force HTTPS ──
+RewriteEngine On
+RewriteCond %{HTTPS} off
+RewriteRule ^(.*)$ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+
+# ── Block direct access to config directory ──
+RewriteRule ^config/.*$ - [F,L]
+
+# ── Block migration script (delete it, but this is a safety net) ──
+RewriteRule ^migrate_security\.php$ - [F,L]
+
+# ── Block access to database folder ──
+RewriteRule ^database/.*$ - [F,L]
+
+# ── Block access to README ──
+RewriteRule ^README\.md$ - [F,L]
+
+# ── Prevent script injection via URL ──
+RewriteCond %{QUERY_STRING} (\<|%3C).*script.*(\>|%3E) [NC,OR]
+RewriteCond %{QUERY_STRING} GLOBALS(=|\[|\%[0-9A-Z]{0,2}) [OR]
+RewriteCond %{QUERY_STRING} _REQUEST(=|\[|\%[0-9A-Z]{0,2})
+RewriteRule ^(.*)$ index.php [F,L]
+
+# ── Set PHP values for security ──
+php_flag display_errors Off
+php_value session.cookie_httponly 1
+php_value session.use_strict_mode 1
+
+# ── Protect .htaccess itself ──
+<Files .htaccess>
+  Order allow,deny
+  Deny from all
+</Files>
+
+# ── Block PHP execution in uploads (if you add an uploads folder later) ──
+<FilesMatch "\.(php|php3|php4|php5|phtml)$">
+  <IfModule mod_rewrite.c>
+    RewriteRule .* - [F]
+  </IfModule>
+</FilesMatch>
