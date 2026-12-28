@@ -22,10 +22,9 @@ if (isset($_GET['export']) && $_GET['export'] === 'csv') {
     exit;
 }
 
-include('_layout.php');
-
 // ── Cancel booking (prepared, admin only)
 if (isset($_GET['cancel'])) {
+    csrf_verify_link();
     $id  = safe_int($_GET['cancel'], 1);
     $pf  = in_array($_GET['pf'] ?? '', ['all','confirmed','pending','cancelled']) ? $_GET['pf'] : 'all';
     $stmt = $conn->prepare("UPDATE bookings SET status='cancelled' WHERE id = ?");
@@ -38,6 +37,7 @@ if (isset($_GET['cancel'])) {
 $allowed_filters = ['all','confirmed','pending','cancelled'];
 $filter  = in_array($_GET['filter'] ?? '', $allowed_filters) ? $_GET['filter'] : 'all';
 $search_raw = trim($_GET['search'] ?? '');
+$search     = $search_raw;
 $page    = max(1, safe_int($_GET['p'] ?? 1, 1));
 $per     = 15;
 $offset  = ($page - 1) * $per;
@@ -87,6 +87,8 @@ foreach (['all','confirmed','pending','cancelled'] as $s) {
     $w = $s === 'all' ? "" : "WHERE status='$s'";
     $counts[$s] = $conn->query("SELECT COUNT(*) c FROM bookings $w")->fetch_assoc()['c'];
 }
+
+include('_layout.php');
 ?>
 
 <?php if(isset($_GET['msg'])): ?>
@@ -117,7 +119,7 @@ foreach (['all','confirmed','pending','cancelled'] as $s) {
 
   <div class="filter-tabs">
     <?php foreach(['all'=>'All','confirmed'=>'Confirmed','pending'=>'Pending','cancelled'=>'Cancelled'] as $k=>$lbl): ?>
-    <a href="?filter=<?=$k?><?=$search?"&search=$search":''?>" class="filter-tab <?=$filter===$k?'active':''?>">
+    <a href="?filter=<?=$k?><?=$search?"&search=".urlencode($search):''?>" class="filter-tab <?=$filter===$k?'active':''?>">
       <?=$lbl?> <span class="tab-count">(<?=$counts[$k]?>)</span>
     </a>
     <?php endforeach; ?>
@@ -160,7 +162,7 @@ foreach (['all','confirmed','pending','cancelled'] as $s) {
       <td class="mono text-xs text-dim"><?=date('d M y',strtotime($b['booking_date']))?></td>
       <td>
         <?php if($b['status']!=='cancelled'): ?>
-        <a href="?cancel=<?=$b['id']?>&pf=<?=$filter?><?=$search?"&search=$search":''?>"
+        <a href="?cancel=<?=$b['id']?>&csrf_token=<?=csrf_token()?>&pf=<?=$filter?><?=$search?"&search=".urlencode($search):''?>"
            onclick="return confirm('Cancel booking #<?=$b['id']?>? This cannot be undone.')"
            class="btn btn-danger btn-xs">Cancel</a>
         <?php else: ?>
@@ -169,7 +171,7 @@ foreach (['all','confirmed','pending','cancelled'] as $s) {
       </td>
     </tr>
     <?php endwhile; ?>
-    <?php if(!$n): ?><tr><td colspan="11" class="tbl-empty">No bookings found<?=$search?" for \"$search\"":" in this filter"?></td></tr><?php endif; ?>
+    <?php if(!$n): ?><tr><td colspan="11" class="tbl-empty">No bookings found<?=$search?" for \"".htmlspecialchars($search)."\"":" in this filter"?></td></tr><?php endif; ?>
     </tbody>
   </table>
 
@@ -178,11 +180,11 @@ foreach (['all','confirmed','pending','cancelled'] as $s) {
   <div class="panel-foot" style="display:flex;align-items:center;justify-content:space-between">
     <span class="text-dim text-xs">Showing <?=$offset+1?>–<?=min($offset+$per,$total_rows)?> of <?=number_format($total_rows)?></span>
     <div style="display:flex;gap:6px">
-      <?php if($page>1): ?><a href="?filter=<?=$filter?>&p=<?=$page-1?><?=$search?"&search=$search":''?>" class="btn btn-ghost btn-xs">← Prev</a><?php endif; ?>
+      <?php if($page>1): ?><a href="?filter=<?=$filter?>&p=<?=$page-1?><?=$search?"&search=".urlencode($search):''?>" class="btn btn-ghost btn-xs">← Prev</a><?php endif; ?>
       <?php for($pp=max(1,$page-2);$pp<=min($total_pages,$page+2);$pp++): ?>
-        <a href="?filter=<?=$filter?>&p=<?=$pp?><?=$search?"&search=$search":''?>" class="btn btn-xs <?=$pp===$page?'btn-primary':'btn-ghost'?>"><?=$pp?></a>
+        <a href="?filter=<?=$filter?>&p=<?=$pp?><?=$search?"&search=".urlencode($search):''?>" class="btn btn-xs <?=$pp===$page?'btn-primary':'btn-ghost'?>"><?=$pp?></a>
       <?php endfor; ?>
-      <?php if($page<$total_pages): ?><a href="?filter=<?=$filter?>&p=<?=$page+1?><?=$search?"&search=$search":''?>" class="btn btn-ghost btn-xs">Next →</a><?php endif; ?>
+      <?php if($page<$total_pages): ?><a href="?filter=<?=$filter?>&p=<?=$page+1?><?=$search?"&search=".urlencode($search):''?>" class="btn btn-ghost btn-xs">Next →</a><?php endif; ?>
     </div>
   </div>
   <?php endif; ?>

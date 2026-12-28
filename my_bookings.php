@@ -7,6 +7,20 @@ if (!isset($_SESSION['user_id'])) {
 
 // ── IDOR: only fetch this user's own bookings (prepared)
 $uid = (int)$_SESSION['user_id'];
+
+// ── Cancel a ticket (form on confirmation.php)
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['booking_action'] ?? '') === 'cancel') {
+    csrf_verify();
+    $cancel_id = safe_int($_POST['booking_id'] ?? 0, 1);
+    assert_booking_owner($conn, $cancel_id);
+    $cs = $conn->prepare("UPDATE bookings SET status = 'cancelled' WHERE id = ? AND user_id = ?");
+    $cs->bind_param('ii', $cancel_id, $uid);
+    $cs->execute();
+    $cs->close();
+    security_log_event($conn, 'booking_cancelled', $uid, "booking_id=$cancel_id");
+    header("Location: my_bookings.php"); exit;
+}
+
 $stmt = $conn->prepare("
     SELECT bk.*, r.origin, r.destination, r.departure_time, r.price, b.bus_name, b.bus_number
     FROM bookings bk
@@ -33,7 +47,7 @@ $stmt->close();
   <a class="nav-brand" href="index.php">SwiftRide <span>Bus</span>Pesa</a>
   <div class="nav-links">
     <a href="search.php">Search Buses</a>
-    <span style="color:rgba(255,255,255,0.5);font-size:13px">Hi, <?= $_SESSION['user_name'] ?></span>
+    <span style="color:rgba(255,255,255,0.5);font-size:13px">Hi, <?= htmlspecialchars($_SESSION['user_name'], ENT_QUOTES, 'UTF-8', false) ?></span>
     <a href="logout.php" class="btn-nav">Logout</a>
   </div>
 </nav>

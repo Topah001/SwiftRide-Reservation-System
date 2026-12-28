@@ -172,10 +172,10 @@ $top_users = mysqli_query($conn,"SELECT u.name,u.email,COUNT(b.id) trips,COALESC
           ['Confirmed',$stats['total_bookings'],'sc-teal'],
           ['Cancelled',$stats['cancelled'],'sc-red'],
         ];
-        foreach($mini as [$icon,$lbl,$val,$cls]):
+        foreach($mini as [$lbl,$val,$cls]):
         ?>
         <div style="display:flex;align-items:center;justify-content:space-between;padding:10px;border-radius:var(--r1);margin-bottom:4px;background:var(--surface);border:1px solid var(--border)">
-          <div style="display:flex;align-items:center;gap:8px;font-size:13px;color:var(--text2)"><?= $icon ?> <?= $lbl ?></div>
+          <div style="display:flex;align-items:center;gap:8px;font-size:13px;color:var(--text2)"><?= $lbl ?></div>
           <div style="font-weight:700;font-family:'JetBrains Mono',monospace;color:var(--text)"><?= $val ?></div>
         </div>
         <?php endforeach; ?>

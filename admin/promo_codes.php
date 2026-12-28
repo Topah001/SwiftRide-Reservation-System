@@ -18,13 +18,12 @@ $conn->query("CREATE TABLE IF NOT EXISTS promo_codes (
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 )");
 
-include('_layout.php');
-
 $admin_id = (int)$_SESSION['admin_id'];
 $msg = ''; $err = '';
 
 // Toggle active
 if (isset($_GET['toggle'])) {
+    csrf_verify_link();
     $id   = safe_int($_GET['toggle'], 1);
     $stmt = $conn->prepare("SELECT active FROM promo_codes WHERE id = ? LIMIT 1");
     $stmt->bind_param('i', $id); $stmt->execute();
@@ -38,6 +37,7 @@ if (isset($_GET['toggle'])) {
 
 // Delete
 if (isset($_GET['del'])) {
+    csrf_verify_link();
     $id   = safe_int($_GET['del'], 1);
     $stmt = $conn->prepare("DELETE FROM promo_codes WHERE id = ?");
     $stmt->bind_param('i', $id); $stmt->execute(); $stmt->close();
@@ -52,7 +52,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['add'])) {
     // Strict code validation — alphanumeric only, 3–20 chars
     $code  = strtoupper(preg_replace('/[^A-Z0-9]/', '', strtoupper(trim($_POST['code'] ?? ''))));
     $type  = ($_POST['discount_type'] ?? '') === 'fixed' ? 'fixed' : 'percent';
-    $val   = max(0.01, min(100, (float)($_POST['discount_value'] ?? 0)));
+    $val   = max(0.01, (float)($_POST['discount_value'] ?? 0));
+    if ($type === 'percent') $val = min(100, $val);
     $max   = safe_int($_POST['max_uses'] ?? 100, 1, 10000);
     $until = preg_match('/^\d{4}-\d{2}-\d{2}$/', $_POST['valid_until'] ?? '') ? $_POST['valid_until'] : null;
     $desc  = safe_str($_POST['description'] ?? '', 200);
@@ -83,6 +84,8 @@ $promos_arr    = $promos ? $promos->fetch_all(MYSQLI_ASSOC) : [];
 $total_promos  = $conn->query("SELECT COUNT(*) v FROM promo_codes")->fetch_assoc()['v'];
 $active_promos = $conn->query("SELECT COUNT(*) v FROM promo_codes WHERE active=1")->fetch_assoc()['v'];
 $total_uses    = $conn->query("SELECT COALESCE(SUM(used_count),0) v FROM promo_codes")->fetch_assoc()['v'];
+
+include('_layout.php');
 ?>
 
 <?php if($msg): ?><div class="alert alert-success">OK: <?=htmlspecialchars($msg)?></div><?php endif; ?>
@@ -189,8 +192,8 @@ $total_uses    = $conn->query("SELECT COALESCE(SUM(used_count),0) v FROM promo_c
         </td>
         <td>
           <div style="display:flex;gap:6px">
-            <a href="?toggle=<?=$p['id']?>" class="btn btn-xs <?=$p['active']?'btn-warning':'btn-success'?>"><?=$p['active']?'Disable':'Enable'?></a>
-            <a href="?del=<?=$p['id']?>" onclick="return confirm('Delete promo code <?=htmlspecialchars($p['code'])?>?')" class="btn btn-danger btn-xs">Del</a>
+            <a href="?toggle=<?=$p['id']?>&csrf_token=<?=csrf_token()?>" class="btn btn-xs <?=$p['active']?'btn-warning':'btn-success'?>"><?=$p['active']?'Disable':'Enable'?></a>
+            <a href="?del=<?=$p['id']?>&csrf_token=<?=csrf_token()?>" onclick="return confirm('Delete promo code <?=htmlspecialchars($p['code'])?>?')" class="btn btn-danger btn-xs">Del</a>
           </div>
         </td>
       </tr>

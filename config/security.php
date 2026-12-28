@@ -66,6 +66,15 @@ function csrf_verify() {
     }
 }
 
+// Same check for links that change data (?del=, ?toggle=, ?cancel=)
+function csrf_verify_link() {
+    $submitted = $_GET['csrf_token'] ?? '';
+    if (!is_string($submitted) || !hash_equals(csrf_token(), $submitted)) {
+        http_response_code(403);
+        die('Security error: invalid link token. Please go back and try again.');
+    }
+}
+
 
 // -------------------------------------------------------
 // INPUT SANITIZATION
@@ -88,10 +97,9 @@ function safe_email($val) {
     return $v !== false ? mb_strtolower($v) : false;
 }
 
-// Escapes a value for use in a SQL LIKE clause
+// Escapes LIKE wildcards in a value that is then bound to a prepared statement
 function escape_like($conn, $val) {
-    $escaped = mysqli_real_escape_string($conn, $val);
-    return str_replace(['%', '_', '\\'], ['\\%', '\\_', '\\\\'], $escaped);
+    return addcslashes($val, '%_\\');
 }
 
 // Gets a sanitized value from POST or GET
@@ -119,9 +127,9 @@ function rate_limit_check($conn, $action, $max = 5, $window_sec = 300) {
     $ip    = get_client_ip();
     $ip_e  = mysqli_real_escape_string($conn, $ip);
     $act   = mysqli_real_escape_string($conn, $action);
-    $since = date('Y-m-d H:i:s', time() - $window_sec);
+    $win   = (int)$window_sec;
 
-    $res = $conn->query("SELECT COUNT(*) c FROM login_attempts WHERE ip_address='$ip_e' AND email='$act' AND attempt_time > '$since'");
+    $res = $conn->query("SELECT COUNT(*) c FROM login_attempts WHERE ip_address='$ip_e' AND email='$act' AND attempt_time > DATE_SUB(NOW(), INTERVAL $win SECOND)");
     return (int)$res->fetch_assoc()['c'] < $max;
 }
 
@@ -138,11 +146,11 @@ function rate_limit_record($conn, $action, $email = '') {
 function rate_limit_wait($conn, $action, $window_sec = 300) {
     $ip    = mysqli_real_escape_string($conn, get_client_ip());
     $act   = mysqli_real_escape_string($conn, $action);
-    $since = date('Y-m-d H:i:s', time() - $window_sec);
-    $res   = $conn->query("SELECT MIN(attempt_time) oldest FROM login_attempts WHERE ip_address='$ip' AND email='$act' AND attempt_time > '$since'");
+    $win   = (int)$window_sec;
+    $res   = $conn->query("SELECT TIMESTAMPDIFF(SECOND, MIN(attempt_time), NOW()) age FROM login_attempts WHERE ip_address='$ip' AND email='$act' AND attempt_time > DATE_SUB(NOW(), INTERVAL $win SECOND)");
     $row   = $res->fetch_assoc();
-    if (!$row['oldest']) return 0;
-    return max(0, (strtotime($row['oldest']) + $window_sec) - time());
+    if ($row['age'] === null) return 0;
+    return max(0, $win - (int)$row['age']);
 }
 
 
@@ -151,14 +159,9 @@ function rate_limit_wait($conn, $action, $window_sec = 300) {
 // -------------------------------------------------------
 
 function get_client_ip() {
-    $keys = ['HTTP_CF_CONNECTING_IP', 'HTTP_X_FORWARDED_FOR', 'HTTP_X_REAL_IP', 'REMOTE_ADDR'];
-    foreach ($keys as $k) {
-        if (!empty($_SERVER[$k])) {
-            $ip = trim(explode(',', $_SERVER[$k])[0]);
-            if (filter_var($ip, FILTER_VALIDATE_IP)) return $ip;
-        }
-    }
-    return '0.0.0.0';
+    // Forwarded-for headers can be set by any visitor, so they are not trusted here
+    $ip = $_SERVER['REMOTE_ADDR'] ?? '';
+    return filter_var($ip, FILTER_VALIDATE_IP) ? $ip : '0.0.0.0';
 }
 
 

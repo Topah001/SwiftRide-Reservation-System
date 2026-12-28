@@ -152,6 +152,8 @@ $database = "bus_system";
 
 If your XAMPP MySQL uses a different root password, update the `$password` value in this file.
 
+`setup.php` can write this file for you. It opens only from localhost; on a live server, first upload an empty file named `config/allow_setup.txt` to unlock it.
+
 ---
 
 ## System Features
@@ -227,7 +229,7 @@ All admin pages require login and are protected from unauthorised access.
 - View all registered passengers
 - Search by name or email
 - Block or unblock accounts
-- Delete users (removes bookings too)
+- Delete users (removes their bookings, payments and reviews too)
 
 **Trip Management**
 - View all routes with passenger manifests
@@ -365,8 +367,7 @@ bus-reservation-system/
 |       |-- admin.css       Admin panel stylesheet
 |
 |-- database/
-|   |-- bus_system.sql              Local XAMPP import file
-|   |-- infinityfree_import.sql     Live hosting import file
+|   |-- bus_system.sql              Database import file
 |
 |-- migrate_security.php    One-time security migration (delete after use)
 |-- setup.php               Browser-based DB config (delete after use)

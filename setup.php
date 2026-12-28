@@ -3,11 +3,20 @@
  * SwiftRide — Quick Setup
  * Visit this page ONCE after uploading to configure your database.
  * DELETE this file immediately after setup is complete.
+ *
+ * On a live server, first upload an empty file named config/allow_setup.txt.
+ * It proves you own the site, and is removed again when setup succeeds.
  */
 
-// Only allow localhost OR if setup not yet done
+// Only allow localhost, or an owner who can upload files
 $config_path = __DIR__ . '/config/db.php';
+$allow_file  = __DIR__ . '/config/allow_setup.txt';
 $setup_done  = false;
+
+if (!in_array($_SERVER['REMOTE_ADDR'] ?? '', ['127.0.0.1', '::1'], true) && !file_exists($allow_file)) {
+    http_response_code(403);
+    die('Setup is locked. Upload an empty file named config/allow_setup.txt, then reload this page.');
+}
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['setup'])) {
     $host = trim($_POST['db_host']);
@@ -16,11 +25,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['setup'])) {
     $pass = trim($_POST['db_pass']);
 
     // Test connection
+    mysqli_report(MYSQLI_REPORT_OFF);
     $test = @new mysqli($host, $user, $pass, $name);
     if ($test->connect_error) {
         $error = "Connection failed: " . $test->connect_error;
     } else {
         $test->close();
+
+        // Quote the values so they are always plain strings in the config file
+        $q_host = var_export($host, true);
+        $q_user = var_export($user, true);
+        $q_pass = var_export($pass, true);
+        $q_name = var_export($name, true);
 
         // Write config
         $config = <<<PHP
@@ -43,15 +59,20 @@ if (session_status() === PHP_SESSION_NONE) {
 if (!empty(\$_SESSION['_created']) && time() - \$_SESSION['_created'] > 1800) { session_regenerate_id(true); \$_SESSION['_created'] = time(); }
 elseif (empty(\$_SESSION['_created'])) { \$_SESSION['_created'] = time(); }
 
-\$conn = new mysqli('$host', '$user', '$pass', '$name');
+mysqli_report(MYSQLI_REPORT_OFF);
+\$conn = @new mysqli($q_host, $q_user, $q_pass, $q_name);
 if (\$conn->connect_error) { http_response_code(503); error_log('[SwiftRide] DB: '.\$conn->connect_error); die('<p style="font-family:sans-serif;padding:40px">Service unavailable. Please try again shortly.</p>'); }
 \$conn->set_charset('utf8mb4');
 require_once __DIR__ . '/security.php';
 require_once __DIR__ . '/mailer.php';
 if (!headers_sent() && php_sapi_name() !== 'cli') { send_security_headers(); }
 PHP;
-        file_put_contents($config_path, $config);
-        $setup_done = true;
+        if (file_put_contents($config_path, $config) === false) {
+            $error = "Could not write config/db.php. Check the folder permissions.";
+        } else {
+            if (file_exists($allow_file)) @unlink($allow_file);
+            $setup_done = true;
+        }
     }
 }
 ?>
@@ -90,7 +111,7 @@ PHP;
       <h3>Done: Database Connected!</h3>
       <p>Your SwiftRide site is now configured. Next steps:</p>
       <ol>
-        <li>Import <code>database/infinityfree_import.sql</code> in phpMyAdmin</li>
+        <li>Import <code>database/bus_system.sql</code> in phpMyAdmin<br><small>On shared hosting, first remove its <code>CREATE DATABASE</code> and <code>USE</code> lines</small></li>
         <li><a href="index.php" style="color:#3b82f6">Visit your live site →</a></li>
         <li>Login at <a href="admin/login.php" style="color:#3b82f6">admin/login.php</a><br><small>user: <b>admin</b> &nbsp; pass: <b>admin123</b></small></li>
         <li><strong>Delete this file (setup.php) immediately!</strong></li>

@@ -178,7 +178,7 @@ include('_layout.php');
           </div>
           <div class="form-group">
             <label class="form-label">New Password</label>
-            <input class="form-input" type="password" name="new_password" placeholder="Min. 6 characters" required>
+            <input class="form-input" type="password" name="new_password" placeholder="Min. 8, one capital, one number" required>
           </div>
           <div class="form-group">
             <label class="form-label">Confirm New Password</label>

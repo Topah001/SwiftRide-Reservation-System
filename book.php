@@ -17,7 +17,7 @@ $stmt->execute();
 $route = $stmt->get_result()->fetch_assoc();
 $stmt->close();
 
-if (!$route || !$seat_num) {
+if (!$route || !$seat_num || $seat_num > (int)$route['total_seats']) {
     header("Location: search.php"); exit;
 }
 
@@ -43,16 +43,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['confirm'])) {
     $user_id = (int)$_SESSION['user_id'];
     $price   = (float)$route['price'];
 
-    // Double-check seat still free (race-condition safe: unique constraint on route+seat)
+    // Lock the route, then double-check the seat, so two people cannot take the same one
+    $conn->begin_transaction();
+    $conn->query("SELECT id FROM routes WHERE id=$route_id FOR UPDATE");
+    $taken = $conn->query("SELECT id FROM bookings WHERE route_id=$route_id AND seat_number=$seat_num AND status != 'cancelled' LIMIT 1");
+    if (!$taken || $taken->num_rows > 0) {
+        $conn->rollback();
+        header("Location: seats.php?route=$route_id&date=$date&error=seat_taken"); exit;
+    }
+
     $stmt3 = $conn->prepare("INSERT INTO bookings (user_id, route_id, seat_number, total_price, status) VALUES (?, ?, ?, ?, 'pending')");
     $stmt3->bind_param('iiid', $user_id, $route_id, $seat_num, $price);
     if ($stmt3->execute()) {
         $booking_id = $stmt3->insert_id;
         $stmt3->close();
+        $conn->commit();
         security_log_event($conn, 'booking_created', $user_id, "route=$route_id seat=$seat_num");
         header("Location: payment.php?booking=$booking_id"); exit;
     }
     $stmt3->close();
+    $conn->rollback();
 }
 ?>
 <!DOCTYPE html>
@@ -67,7 +77,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['confirm'])) {
 <nav>
   <a class="nav-brand" href="index.php">SwiftRide <span>Bus</span>Pesa</a>
   <div class="nav-links">
-    <span style="color:rgba(255,255,255,0.6);font-size:13px">Hi, <?= $_SESSION['user_name'] ?></span>
+    <span style="color:rgba(255,255,255,0.6);font-size:13px">Hi, <?= htmlspecialchars($_SESSION['user_name'], ENT_QUOTES, 'UTF-8', false) ?></span>
     <a href="logout.php" class="btn-nav">Logout</a>
   </div>
 </nav>
@@ -129,7 +139,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['confirm'])) {
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
       <div>
         <div style="font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:1px">Passenger</div>
-        <div style="font-weight:600;margin-top:4px"><?= $_SESSION['user_name'] ?></div>
+        <div style="font-weight:600;margin-top:4px"><?= htmlspecialchars($_SESSION['user_name'], ENT_QUOTES, 'UTF-8', false) ?></div>
       </div>
       <div>
         <div style="font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:1px">Seat Number</div>

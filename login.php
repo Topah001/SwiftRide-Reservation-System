@@ -46,7 +46,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 $redirect = filter_var($_GET['redirect'] ?? 'index.php', FILTER_SANITIZE_URL);
                 // Only allow relative redirects
-                if (!preg_match('/^[a-zA-Z0-9_\-\/\.?=&]+$/', $redirect)) {
+                if (!preg_match('/^(?!\/\/)[a-zA-Z0-9_\-\/\.?=&]+$/', $redirect)) {
                     $redirect = 'index.php';
                 }
                 header("Location: $redirect");

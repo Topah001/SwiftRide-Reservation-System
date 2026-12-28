@@ -7,9 +7,8 @@
  *
  * This script:
  *   1. Creates the security tables (login_attempts, auth_tokens, security_log)
- *   2. Upgrades the admin password from MD5 to bcrypt
- *   3. Widens the password column in both users and admin tables
- *   4. Self-deletes after running (for security)
+ *   2. Widens the password column in both users and admin tables
+ *   3. Counts old MD5 passwords (each one becomes bcrypt at the next login)
  *
  * DELETE THIS FILE after running it!
  */
@@ -100,43 +99,14 @@ foreach ($create_stmts as $sql => $tname) {
 $conn->query("ALTER TABLE users ADD COLUMN IF NOT EXISTS blocked TINYINT(1) DEFAULT 0");
 mlog("Done: users.blocked column ensured", $log);
 
-// ── 4. Upgrade admin MD5 passwords to bcrypt
-$admins = $conn->query("SELECT id, username, password FROM admin");
-$upgraded = 0;
-while ($admin = $admins->fetch_assoc()) {
-    if (strlen($admin['password']) === 32) {
-        // It's MD5 — we can't reverse it, so reset to a known default
-        // and flag for manual change
-        $new_hash = password_hash('admin123', PASSWORD_DEFAULT, ['cost' => 12]);
-        $stmt = $conn->prepare("UPDATE admin SET password = ? WHERE id = ?");
-        $stmt->bind_param('si', $new_hash, $admin['id']);
-        $stmt->execute(); $stmt->close();
-        mlog("Done: Admin '{$admin['username']}' password upgraded to bcrypt (reset to 'admin123' — change immediately!)", $log);
-        $upgraded++;
-    } elseif (str_starts_with($admin['password'], '$2y$')) {
-        mlog("ℹ️ Admin '{$admin['username']}' already has bcrypt password", $log);
-    }
-}
+// ── 4. Count old MD5 passwords
+// They are left alone: verify_password() turns each one into bcrypt at the next login
+$admin_count = (int)$conn->query("SELECT COUNT(*) c FROM admin WHERE LENGTH(password) = 32")->fetch_assoc()['c'];
+$user_count  = (int)$conn->query("SELECT COUNT(*) c FROM users WHERE LENGTH(password) = 32")->fetch_assoc()['c'];
+mlog("Done: $admin_count admin and $user_count user account(s) still have an MD5 password. Each is upgraded to bcrypt at its next login.", $log);
 
-// ── 5. Upgrade any MD5 user passwords to a locked state
-// (Users will need to reset their password — we can't reverse MD5)
-$users_res = $conn->query("SELECT id, email, password FROM users WHERE LENGTH(password) = 32");
-$user_count = 0;
-while ($u = $users_res->fetch_assoc()) {
-    // Lock the account with an invalid bcrypt placeholder
-    // They will need to use "Forgot Password" to regain access
-    $locked = '$2y$12$LOCKED_ACCOUNT_PLEASE_RESET_PASSWORD_VIA_EMAIL_TOKEN_XXX';
-    $stmt = $conn->prepare("UPDATE users SET password = ? WHERE id = ?");
-    $stmt->bind_param('si', $locked, $u['id']);
-    $stmt->execute(); $stmt->close();
-    $user_count++;
-}
-if ($user_count > 0) {
-    mlog("Done: $user_count user accounts migrated (MD5→bcrypt locked — users must reset passwords)", $log);
-}
-
-// ── 6. Log the migration
-security_log_event($conn, 'security_migration_run', null, "admin_upgraded=$upgraded user_locked=$user_count");
+// ── 5. Log the migration
+security_log_event($conn, 'security_migration_run', null, "admin_md5=$admin_count user_md5=$user_count");
 
 // ── Output results
 ?>
@@ -171,8 +141,8 @@ security_log_event($conn, 'security_migration_run', null, "admin_upgraded=$upgra
     Warning:️ <strong>Action Required:</strong>
     <ul style="margin:8px 0 0 16px;line-height:2">
       <li>Log into the admin panel and <strong>change the admin password immediately</strong> (Settings → Change Password)</li>
-      <li>User accounts with old MD5 passwords have been <strong>locked for security</strong> — they must reset via "Forgot Password"</li>
-      <li>Set your <strong>Resend API key</strong> in <code>config/mailer.php</code> to enable password reset emails</li>
+      <li>Accounts with old MD5 passwords keep working and are upgraded to bcrypt at their next login</li>
+      <li>Set your <strong>Resend API key</strong> in <code>config/mailer.php</code> to enable emails</li>
       <li><strong>Delete this file</strong> (<code>migrate_security.php</code>) after running it</li>
     </ul>
   </div>

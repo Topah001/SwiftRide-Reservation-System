@@ -28,6 +28,11 @@ if (!$booking) {
     header("Location: my_bookings.php"); exit;
 }
 
+// Only a pending booking can be paid (not a cancelled or already paid one)
+if ($booking['status'] !== 'pending') {
+    header("Location: " . ($booking['status'] === 'confirmed' ? "confirmation.php?booking=$booking_id" : "my_bookings.php")); exit;
+}
+
 $error = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {

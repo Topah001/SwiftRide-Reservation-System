@@ -4,7 +4,6 @@ $page_title = 'User Management';
 $page_sub   = 'Manage registered passengers';
 $active_nav = 'users';
 assert_admin($conn);
-include('_layout.php');
 
 // Ensure blocked column exists
 $conn->query("ALTER TABLE users ADD COLUMN IF NOT EXISTS blocked TINYINT(1) DEFAULT 0");
@@ -13,6 +12,7 @@ $admin_id = (int)$_SESSION['admin_id'];
 
 // Toggle block (GET action protected by assert_admin)
 if (isset($_GET['toggle'])) {
+    csrf_verify_link();
     $id   = safe_int($_GET['toggle'], 1);
     $stmt = $conn->prepare("SELECT blocked FROM users WHERE id = ? LIMIT 1");
     $stmt->bind_param('i', $id); $stmt->execute();
@@ -24,19 +24,33 @@ if (isset($_GET['toggle'])) {
     header("Location: manage_users.php"); exit;
 }
 
-// Delete user
+// Delete user — reviews and payments first, because they point at the bookings
+$err = '';
 if (isset($_GET['del'])) {
+    csrf_verify_link();
     $id = safe_int($_GET['del'], 1);
-    $s1 = $conn->prepare("DELETE FROM bookings WHERE user_id = ?");
-    $s1->bind_param('i', $id); $s1->execute(); $s1->close();
-    $s2 = $conn->prepare("DELETE FROM users WHERE id = ?");
-    $s2->bind_param('i', $id); $s2->execute(); $s2->close();
-    security_log_event($conn, 'user_deleted', $admin_id, "user_id=$id");
-    header("Location: manage_users.php?msg=deleted"); exit;
+    $ok = true;
+    $conn->begin_transaction();
+    foreach ([
+        "DELETE rv FROM reviews rv LEFT JOIN bookings b ON rv.booking_id=b.id WHERE rv.user_id=$id OR b.user_id=$id",
+        "DELETE p FROM payments p JOIN bookings b ON p.booking_id=b.id WHERE b.user_id=$id",
+        "DELETE FROM bookings WHERE user_id=$id",
+        "DELETE FROM users WHERE id=$id",
+    ] as $sql) {
+        $ok = $ok && $conn->query($sql);
+    }
+    if ($ok) {
+        $conn->commit();
+        security_log_event($conn, 'user_deleted', $admin_id, "user_id=$id");
+        header("Location: manage_users.php?msg=deleted"); exit;
+    }
+    $conn->rollback();
+    $err = "The user could not be deleted.";
 }
 
 // Search — use escape_like to prevent wildcard injection
 $search_raw = trim($_GET['search'] ?? '');
+$search     = $search_raw;
 if ($search_raw) {
     $like = '%' . escape_like($conn, $search_raw) . '%';
     $stmt = $conn->prepare("SELECT u.*, COUNT(bk.id) trips, COALESCE(SUM(bk.total_price),0) spent FROM users u LEFT JOIN bookings bk ON bk.user_id=u.id AND bk.status='confirmed' WHERE u.name LIKE ? OR u.email LIKE ? GROUP BY u.id ORDER BY u.created_at DESC");
@@ -51,8 +65,11 @@ $stmt->close();
 $total   = $conn->query("SELECT COUNT(*) v FROM users")->fetch_assoc()['v'];
 $active  = $conn->query("SELECT COUNT(*) v FROM users WHERE blocked=0")->fetch_assoc()['v'];
 $blocked = $conn->query("SELECT COUNT(*) v FROM users WHERE blocked=1")->fetch_assoc()['v'];
+
+include('_layout.php');
 ?>
 
+<?php if($err): ?><div class="alert alert-error">Warning: <?=htmlspecialchars($err)?></div><?php endif; ?>
 <?php if(isset($_GET['msg'])): ?><div class="alert alert-warning">Deleted: User deleted.</div><?php endif; ?>
 
 <div class="page-header">
@@ -117,10 +134,10 @@ $blocked = $conn->query("SELECT COUNT(*) v FROM users WHERE blocked=1")->fetch_a
       </td>
       <td>
         <div style="display:flex;gap:6px">
-          <a href="?toggle=<?=$u['id']?>" class="btn btn-sm btn-xs <?=$u['blocked']?'btn-success':'btn-warning'?>">
+          <a href="?toggle=<?=$u['id']?>&csrf_token=<?=csrf_token()?>" class="btn btn-sm btn-xs <?=$u['blocked']?'btn-success':'btn-warning'?>">
             <?=$u['blocked']?'Unblock':'Block'?>
           </a>
-          <a href="?del=<?=$u['id']?>" onclick="return confirm('Permanently delete user and their bookings?')" class="btn btn-danger btn-xs">Del</a>
+          <a href="?del=<?=$u['id']?>&csrf_token=<?=csrf_token()?>" onclick="return confirm('Permanently delete user and their bookings, payments and reviews?')" class="btn btn-danger btn-xs">Del</a>
         </div>
       </td>
     </tr>

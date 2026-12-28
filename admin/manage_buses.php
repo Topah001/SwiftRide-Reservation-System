@@ -4,19 +4,24 @@ $page_title = 'Bus Management';
 $page_sub   = 'Add, configure and manage your fleet';
 $active_nav = 'buses';
 assert_admin($conn);
-include('_layout.php');
 
 $msg = ''; $err = '';
 
-// Delete bus — CSRF via GET token + assert_admin already guards
+// Delete bus (a bus still used by routes cannot be deleted)
 if (isset($_GET['del'])) {
+    csrf_verify_link();
     $id = safe_int($_GET['del'], 1);
-    $s1 = $conn->prepare("DELETE FROM seats WHERE bus_id = ?");
-    $s1->bind_param('i', $id); $s1->execute(); $s1->close();
-    $s2 = $conn->prepare("DELETE FROM buses WHERE id = ?");
-    $s2->bind_param('i', $id); $s2->execute(); $s2->close();
-    security_log_event($conn, 'bus_deleted', (int)$_SESSION['admin_id'], "bus_id=$id");
-    header("Location: manage_buses.php?msg=deleted"); exit;
+    $used = $conn->query("SELECT COUNT(*) c FROM routes WHERE bus_id=$id")->fetch_assoc()['c'];
+    if ($used > 0) {
+        $err = "This bus is used by $used route(s). Delete those routes first.";
+    } else {
+        $s1 = $conn->prepare("DELETE FROM seats WHERE bus_id = ?");
+        $s1->bind_param('i', $id); $s1->execute(); $s1->close();
+        $s2 = $conn->prepare("DELETE FROM buses WHERE id = ?");
+        $s2->bind_param('i', $id); $s2->execute(); $s2->close();
+        security_log_event($conn, 'bus_deleted', (int)$_SESSION['admin_id'], "bus_id=$id");
+        header("Location: manage_buses.php?msg=deleted"); exit;
+    }
 }
 
 // Add bus
@@ -55,6 +60,8 @@ $buses = $conn->query("SELECT b.*,
     (SELECT COUNT(*) FROM routes WHERE bus_id=b.id) routes_count,
     (SELECT COUNT(*) FROM bookings bk JOIN routes r ON bk.route_id=r.id WHERE r.bus_id=b.id AND bk.status='confirmed') total_trips
     FROM buses b ORDER BY b.id DESC");
+
+include('_layout.php');
 ?>
 
 <?php if($msg): ?><div class="alert alert-success">OK: <?=htmlspecialchars($msg)?></div><?php endif; ?>
@@ -122,7 +129,7 @@ $buses = $conn->query("SELECT b.*,
       </div>
       <span class="badge <?=$bc?>"><?=$b['bus_type']?></span>
       <a href="seat_manager.php?bus=<?=$b['id']?>" class="btn btn-ghost btn-xs">Seats</a>
-      <a href="?del=<?=$b['id']?>" onclick="return confirm('Delete this bus? All related data will remain.')" class="btn btn-danger btn-xs">Del</a>
+      <a href="?del=<?=$b['id']?>&csrf_token=<?=csrf_token()?>" onclick="return confirm('Delete this bus and its seats?')" class="btn btn-danger btn-xs">Del</a>
     </div>
     <?php endwhile; ?>
   </div>

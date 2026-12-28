@@ -176,7 +176,7 @@ SET FOREIGN_KEY_CHECKS = 1;
 -- Password is 'admin123' stored as bcrypt hash (cost 12)
 -- Change this immediately after first login via Settings
 INSERT INTO admin (username, password) VALUES
-('admin', '$2y$12$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi');
+('admin', '$2y$12$HLcjlxAQuWqm0cFnvJwZIeQq724hyZAboPVO2yvTcawZLPEGLcLf2');
 
 -- Sample buses
 INSERT INTO buses (bus_name, bus_number, total_seats, bus_type) VALUES

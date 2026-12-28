@@ -6,12 +6,14 @@ Options -Indexes
 # ── Force HTTPS ──
 RewriteEngine On
 RewriteCond %{HTTPS} off
+RewriteCond %{HTTP_HOST} !^(localhost|127\.0\.0\.1)(:|$) [NC]
 RewriteRule ^(.*)$ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
 
 # ── Block direct access to config directory ──
 RewriteRule ^config/.*$ - [F,L]
 
 # ── Block migration script (delete it, but this is a safety net) ──
+RewriteCond %{REMOTE_ADDR} !^(127\.0\.0\.1|::1)$
 RewriteRule ^migrate_security\.php$ - [F,L]
 
 # ── Block access to database folder ──
@@ -36,10 +38,3 @@ php_value session.use_strict_mode 1
   Order allow,deny
   Deny from all
 </Files>
-
-# ── Block PHP execution in uploads (if you add an uploads folder later) ──
-<FilesMatch "\.(php|php3|php4|php5|phtml)$">
-  <IfModule mod_rewrite.c>
-    RewriteRule .* - [F]
-  </IfModule>
-</FilesMatch>

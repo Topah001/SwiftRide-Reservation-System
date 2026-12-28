@@ -4,16 +4,19 @@ $page_title = 'Routes & Schedules';
 $page_sub   = 'Manage all bus routes and departure times';
 $active_nav = 'routes';
 assert_admin($conn);
-include('_layout.php');
 
 $msg = ''; $err = '';
 
 if (isset($_GET['del'])) {
+    csrf_verify_link();
     $id = safe_int($_GET['del'], 1);
     $s = $conn->prepare("DELETE FROM routes WHERE id = ?");
-    $s->bind_param('i', $id); $s->execute(); $s->close();
-    security_log_event($conn, 'route_deleted', (int)$_SESSION['admin_id'], "route_id=$id");
-    header("Location: manage_routes.php?msg=deleted"); exit;
+    $s->bind_param('i', $id); $deleted = $s->execute(); $s->close();
+    if ($deleted) {
+        security_log_event($conn, 'route_deleted', (int)$_SESSION['admin_id'], "route_id=$id");
+        header("Location: manage_routes.php?msg=deleted"); exit;
+    }
+    $err = "This route has bookings, so it cannot be deleted.";
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -39,6 +42,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 $buses  = $conn->query("SELECT * FROM buses ORDER BY bus_name");
 $routes = $conn->query("SELECT r.*,b.bus_name,b.bus_type,COUNT(bk.id) bookings FROM routes r JOIN buses b ON r.bus_id=b.id LEFT JOIN bookings bk ON bk.route_id=r.id AND bk.status='confirmed' GROUP BY r.id ORDER BY r.id DESC");
+
+include('_layout.php');
 ?>
 
 <?php if($msg): ?><div class="alert alert-success">OK: <?=htmlspecialchars($msg)?></div><?php endif; ?>
@@ -119,7 +124,7 @@ $routes = $conn->query("SELECT r.*,b.bus_name,b.bus_type,COUNT(bk.id) bookings F
       <td><span class="badge bb"><?=$r['bookings']?></span></td>
       <td class="text-dim mono text-xs"><?=$r['travel_date']?date('d M y',strtotime($r['travel_date'])):'Daily'?></td>
       <td>
-        <a href="?del=<?=$r['id']?>" onclick="return confirm('Delete this route? Existing bookings will be unaffected.')" class="btn btn-danger btn-xs">Delete</a>
+        <a href="?del=<?=$r['id']?>&csrf_token=<?=csrf_token()?>" onclick="return confirm('Delete this route? A route with bookings cannot be deleted.')" class="btn btn-danger btn-xs">Delete</a>
       </td>
     </tr>
     <?php endwhile; ?>

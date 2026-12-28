@@ -14,7 +14,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $error = "Too many registration attempts. Please wait " . ceil($wait/60) . " minute(s).";
     } else {
         // ③ Sanitize & validate inputs
-        $name    = safe_str($_POST['name'] ?? '', 100);
+        $name    = mb_substr(trim(strip_tags((string)($_POST['name'] ?? ''))), 0, 100); // escaped on output
         $email   = safe_email($_POST['email'] ?? '');
         $phone   = preg_replace('/[^0-9+\-\s]/', '', substr($_POST['phone'] ?? '', 0, 20));
         $password = $_POST['password'] ?? '';
@@ -51,7 +51,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ($stmt2->execute()) {
                     $new_id = $stmt2->insert_id;
                     $stmt2->close();
-                    rate_limit_record($conn, 'register');
                     security_log_event($conn, 'register_success', $new_id, "email=$email");
                     // ⑥ Send welcome email
                     email_send_welcome($email, $name);
@@ -155,7 +154,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
           <div class="field"><input type="text" name="name" placeholder="Full Name" value="<?= htmlspecialchars($_POST['name']??'') ?>" required></div>
           <div class="field"><input type="email" name="email" placeholder="Email Address" value="<?= htmlspecialchars($_POST['email']??'') ?>" required></div>
           <div class="field"><input type="tel" name="phone" placeholder="Phone Number (07XX)" value="<?= htmlspecialchars($_POST['phone']??'') ?>"></div>
-          <div class="field"><input type="password" name="password" placeholder="Password (min 6 characters)" required></div>
+          <div class="field"><input type="password" name="password" placeholder="Password (min 8, one capital, one number)" required></div>
           <div class="field"><input type="password" name="confirm_password" placeholder="Confirm Password" required></div>
           <button type="submit" class="btn-signup">Create Account →</button>
         </form>
