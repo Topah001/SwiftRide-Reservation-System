@@ -10,9 +10,13 @@
  */
 
 // Replace this with your actual Resend API key
-define('RESEND_API_KEY', 're_xxxxxxxxx');
-define('RESEND_FROM',    'SwiftRide <onboarding@resend.dev>');
-define('SITE_URL',       'http://localhost/bus-reservation-system');
+define('RESEND_API_KEY', getenv('RESEND_API_KEY') ?: 're_xxxxxxxxx');
+define('RESEND_FROM',    getenv('RESEND_FROM') ?: 'SwiftRide <onboarding@resend.dev>');
+define('SITE_URL',       rtrim(getenv('SITE_URL') ?: 'http://localhost/bus-reservation-system', '/'));
+
+function email_is_on() {
+    return RESEND_API_KEY !== 're_xxxxxxxxx';
+}
 
 
 // Sends an email using the Resend REST API
@@ -106,6 +110,7 @@ function email_send_booking_confirmation($to_email, $name, $origin, $destination
         <table style='width:100%;border-collapse:collapse;margin:16px 0'>
             <tr><td style='padding:8px;border-bottom:1px solid #e5e7eb;color:#6b7280'>Reference</td><td style='padding:8px;border-bottom:1px solid #e5e7eb;font-family:monospace;color:#2563eb'>$ref</td></tr>
             <tr><td style='padding:8px;border-bottom:1px solid #e5e7eb;color:#6b7280'>Route</td><td style='padding:8px;border-bottom:1px solid #e5e7eb'>$org &rarr; $dst</td></tr>
+            <tr><td style='padding:8px;border-bottom:1px solid #e5e7eb;color:#6b7280'>Travel date</td><td style='padding:8px;border-bottom:1px solid #e5e7eb'>$travel_date, $departure</td></tr>
             <tr><td style='padding:8px;border-bottom:1px solid #e5e7eb;color:#6b7280'>Bus</td><td style='padding:8px;border-bottom:1px solid #e5e7eb'>$bus ($bus_number)</td></tr>
             <tr><td style='padding:8px;border-bottom:1px solid #e5e7eb;color:#6b7280'>Seat</td><td style='padding:8px;border-bottom:1px solid #e5e7eb'>$seat</td></tr>
             <tr><td style='padding:8px;border-bottom:1px solid #e5e7eb;color:#6b7280'>Amount Paid</td><td style='padding:8px;border-bottom:1px solid #e5e7eb'>KES " . number_format($amount) . "</td></tr>

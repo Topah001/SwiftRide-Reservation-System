@@ -7,15 +7,20 @@ assert_admin($conn);
 
 $admin_id = (int)$_SESSION['admin_id'];
 
+// Stops a spreadsheet from running a passenger's name as a formula
+function csv_safe($v) {
+    return preg_match('/^[=+\-@\t\r]/', (string)$v) && !is_numeric($v) ? "'" . $v : $v;
+}
+
 // ── CSV export (admin only, assert_admin already ran)
 if (isset($_GET['export']) && $_GET['export'] === 'csv') {
     header('Content-Type: text/csv');
     header('Content-Disposition: attachment; filename="bookings_' . date('Y-m-d') . '.csv"');
     $fp  = fopen('php://output', 'w');
-    fputcsv($fp, ['ID','Passenger','Email','Phone','Origin','Destination','Bus','Seat','Amount','Status','M-Pesa Code','Date']);
+    fputcsv($fp, ['ID','Passenger','Email','Phone','Origin','Destination','Bus','Seat','Amount','Status','M-Pesa Code','Travel Date','Booked']);
     $exp = $conn->query("SELECT bk.*,u.name,u.email,u.phone,r.origin,r.destination,bs.bus_name,p.mpesa_code FROM bookings bk JOIN users u ON bk.user_id=u.id JOIN routes r ON bk.route_id=r.id JOIN buses bs ON r.bus_id=bs.id LEFT JOIN payments p ON p.booking_id=bk.id ORDER BY bk.id DESC");
     while ($row = $exp->fetch_assoc()) {
-        fputcsv($fp, [$row['id'],$row['name'],$row['email'],$row['phone'],$row['origin'],$row['destination'],$row['bus_name'],$row['seat_number'],$row['total_price'],$row['status'],$row['mpesa_code']??'',$row['booking_date']]);
+        fputcsv($fp, array_map('csv_safe', [$row['id'],$row['name'],$row['email'],$row['phone'],$row['origin'],$row['destination'],$row['bus_name'],$row['seat_number'],$row['total_price'],$row['status'],$row['mpesa_code']??'',$row['travel_date'],$row['booking_date']]));
     }
     fclose($fp);
     security_log_event($conn, 'bookings_exported_csv', $admin_id, '');
@@ -55,9 +60,9 @@ if ($filter !== 'all') {
 
 if ($search_raw !== '') {
     $like = '%' . escape_like($conn, $search_raw) . '%';
-    $where_parts[] = "(u.name LIKE ? OR r.origin LIKE ? OR r.destination LIKE ? OR CAST(bk.id AS CHAR) = ? OR p.mpesa_code LIKE ?)";
-    $bind_types   .= 'sssss';
-    $bind_vals     = array_merge($bind_vals, [$like, $like, $like, $search_raw, $like]);
+    $where_parts[] = "(u.name LIKE ? OR r.origin LIKE ? OR r.destination LIKE ? OR CAST(bk.id AS CHAR) = ? OR p.mpesa_code LIKE ? OR CONCAT('SK',UPPER(LEFT(MD5(CONCAT(bk.id,bk.user_id)),8))) = ?)";
+    $bind_types   .= 'ssssss';
+    $bind_vals     = array_merge($bind_vals, [$like, $like, $like, $search_raw, $like, strtoupper($search_raw)]);
 }
 
 $where = 'WHERE ' . implode(' AND ', $where_parts);
@@ -131,7 +136,7 @@ include('_layout.php');
     <thead>
       <tr>
         <th>#</th><th>Passenger</th><th>Route</th><th>Bus</th>
-        <th>Seat</th><th>Dep.</th><th>Amount</th><th>M-Pesa</th>
+        <th>Seat</th><th>Travel</th><th>Amount</th><th>M-Pesa</th>
         <th>Status</th><th>Booked</th><th>Actions</th>
       </tr>
     </thead>
@@ -144,16 +149,16 @@ include('_layout.php');
           <div class="avatar avatar-sm"><?=strtoupper(substr($b['uname'],0,1))?></div>
           <div>
             <div class="user-cell-name"><?=htmlspecialchars($b['uname'])?></div>
-            <div class="user-cell-sub"><?=$b['phone']??$b['email']?></div>
+            <div class="user-cell-sub"><?= e($b['phone'] ?: $b['email']) ?></div>
           </div>
         </div>
       </td>
-      <td class="fw-600"><?=$b['origin']?> → <?=$b['destination']?></td>
-      <td class="text-dim"><?=$b['bus_name']?></td>
+      <td class="fw-600"><?= e($b['origin']) ?> → <?= e($b['destination']) ?></td>
+      <td class="text-dim"><?= e($b['bus_name']) ?></td>
       <td><span class="badge bb"><?=$b['seat_number']?></span></td>
-      <td class="mono text-xs"><?=date('H:i',strtotime($b['departure_time']))?></td>
+      <td class="mono text-xs"><?=date('d M y',strtotime($b['travel_date']))?>, <?=date('H:i',strtotime($b['departure_time']))?></td>
       <td class="mono fw-700">KES <?=number_format($b['total_price'])?></td>
-      <td><span class="mono text-xs text-green"><?=$b['mpesa_code']??'—'?></span></td>
+      <td><span class="mono text-xs text-green"><?= e($b['mpesa_code'] ?? '—') ?></span></td>
       <td>
         <?php if($b['status']==='confirmed'): ?><span class="badge bg">Confirmed</span>
         <?php elseif($b['status']==='pending'):?><span class="badge by">Pending</span>

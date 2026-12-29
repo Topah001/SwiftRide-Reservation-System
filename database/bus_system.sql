@@ -74,6 +74,12 @@ CREATE TABLE IF NOT EXISTS bookings (
     total_price  DECIMAL(10,2) DEFAULT NULL,
     booking_date TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
     status       VARCHAR(20)   DEFAULT 'pending',
+    base_price   DECIMAL(10,2) DEFAULT NULL,
+    booking_fee  DECIMAL(10,2) NOT NULL DEFAULT 0,
+    discount     DECIMAL(10,2) NOT NULL DEFAULT 0,
+    promo_code   VARCHAR(20)   DEFAULT NULL,
+    travel_date  DATE          DEFAULT NULL,
+    INDEX idx_trip (route_id, travel_date, status),
     CONSTRAINT fk_bookings_user  FOREIGN KEY (user_id)  REFERENCES users  (id),
     CONSTRAINT fk_bookings_route FOREIGN KEY (route_id) REFERENCES routes (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
@@ -185,14 +191,14 @@ INSERT INTO buses (bus_name, bus_number, total_seats, bus_type) VALUES
 ('Mountain View Bus', 'KCC 789C', 44, 'Standard'),
 ('Capital Coach',     'KDD 321D', 40, 'VIP');
 
--- Sample routes
+-- Sample routes (an empty travel_date means the bus runs every day)
 INSERT INTO routes (origin, destination, departure_time, arrival_time, price, bus_id, travel_date) VALUES
-('Nairobi', 'Mombasa', '08:00:00', '16:00:00', 1200.00, 1, CURDATE()),
-('Nairobi', 'Kisumu',  '07:00:00', '13:00:00',  900.00, 2, CURDATE()),
-('Nairobi', 'Nakuru',  '06:00:00', '09:00:00',  500.00, 3, CURDATE()),
-('Nairobi', 'Embu',    '09:00:00', '11:30:00',  400.00, 4, CURDATE()),
-('Mombasa', 'Nairobi', '20:00:00', '04:00:00', 1200.00, 1, CURDATE()),
-('Kisumu',  'Nairobi', '18:00:00', '00:00:00',  900.00, 2, CURDATE());
+('Nairobi', 'Mombasa', '08:00:00', '16:00:00', 1200.00, 1, NULL),
+('Nairobi', 'Kisumu',  '07:00:00', '13:00:00',  900.00, 2, NULL),
+('Nairobi', 'Nakuru',  '06:00:00', '09:00:00',  500.00, 3, NULL),
+('Nairobi', 'Embu',    '09:00:00', '11:30:00',  400.00, 4, NULL),
+('Mombasa', 'Nairobi', '20:00:00', '04:00:00', 1200.00, 1, NULL),
+('Kisumu',  'Nairobi', '18:00:00', '00:00:00',  900.00, 2, NULL);
 
 -- Auto-generate seats for all buses
 INSERT INTO seats (bus_id, seat_number, status)

@@ -22,7 +22,7 @@ $booking_id = safe_int($_GET['booking'] ?? 0, 1);
 
 // IDOR: validate ownership via prepared statement
 $stmt = $conn->prepare("
-  SELECT bk.*, r.origin, r.destination, b.bus_name
+  SELECT bk.*, r.origin, r.destination, r.departure_time, b.bus_name
   FROM bookings bk
   JOIN routes r ON bk.route_id = r.id
   JOIN buses b  ON r.bus_id    = b.id
@@ -37,6 +37,11 @@ $stmt->close();
 if (!$booking) {
     security_log_event($conn, 'idor_attempt', $uid, "review booking_id=$booking_id");
     header("Location: my_bookings.php"); exit;
+}
+
+// A trip can be reviewed once the bus has left
+if (departs_at($booking['travel_date'], $booking['departure_time']) > time()) {
+    header("Location: confirmation.php?booking=$booking_id"); exit;
 }
 
 // Check if already reviewed
@@ -264,10 +269,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$existing) {
   <!-- Trip summary strip -->
   <div class="trip-strip">
     <div>
-      <div class="trip-route"><?= htmlspecialchars($booking['origin']) ?> → <?= htmlspecialchars($booking['destination']) ?></div>
-      <div class="trip-meta"><?= date('d M Y', strtotime($booking['booking_date'])) ?> · Seat <?= $booking['seat_number'] ?></div>
+      <div class="trip-route"><?= e($booking['origin']) ?> → <?= e($booking['destination']) ?></div>
+      <div class="trip-meta"><?= date('d M Y', strtotime($booking['travel_date'])) ?> · Seat <?= $booking['seat_number'] ?></div>
     </div>
-    <div class="trip-bus">SwiftRide <?= htmlspecialchars($booking['bus_name']) ?></div>
+    <div class="trip-bus">SwiftRide <?= e($booking['bus_name']) ?></div>
   </div>
 
   <form method="POST">

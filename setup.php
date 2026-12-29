@@ -9,7 +9,7 @@
  */
 
 // Only allow localhost, or an owner who can upload files
-$config_path = __DIR__ . '/config/db.php';
+$config_path = __DIR__ . '/config/local.php';
 $allow_file  = __DIR__ . '/config/allow_setup.txt';
 $setup_done  = false;
 
@@ -32,43 +32,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['setup'])) {
     } else {
         $test->close();
 
-        // Quote the values so they are always plain strings in the config file
-        $q_host = var_export($host, true);
-        $q_user = var_export($user, true);
-        $q_pass = var_export($pass, true);
-        $q_name = var_export($name, true);
-
-        // Write config
-        $config = <<<PHP
-<?php
-ini_set('display_errors', '0');
-ini_set('log_errors',     '1');
-error_reporting(E_ALL);
-mb_internal_encoding('UTF-8');
-date_default_timezone_set('Africa/Nairobi');
-
-if (session_status() === PHP_SESSION_NONE) {
-    ini_set('session.cookie_httponly', '1');
-    ini_set('session.use_strict_mode', '1');
-    ini_set('session.gc_maxlifetime',  '7200');
-    ini_set('session.name', 'SAFIRI_SID');
-    if (PHP_VERSION_ID >= 70300) { ini_set('session.cookie_samesite', 'Lax'); }
-    if (!empty(\$_SERVER['HTTPS']) && \$_SERVER['HTTPS'] !== 'off') { ini_set('session.cookie_secure', '1'); }
-    session_start();
-}
-if (!empty(\$_SESSION['_created']) && time() - \$_SESSION['_created'] > 1800) { session_regenerate_id(true); \$_SESSION['_created'] = time(); }
-elseif (empty(\$_SESSION['_created'])) { \$_SESSION['_created'] = time(); }
-
-mysqli_report(MYSQLI_REPORT_OFF);
-\$conn = @new mysqli($q_host, $q_user, $q_pass, $q_name);
-if (\$conn->connect_error) { http_response_code(503); error_log('[SwiftRide] DB: '.\$conn->connect_error); die('<p style="font-family:sans-serif;padding:40px">Service unavailable. Please try again shortly.</p>'); }
-\$conn->set_charset('utf8mb4');
-require_once __DIR__ . '/security.php';
-require_once __DIR__ . '/mailer.php';
-if (!headers_sent() && php_sapi_name() !== 'cli') { send_security_headers(); }
-PHP;
+        // Save only the connection details. config/db.php reads them.
+        $config = "<?php\nreturn " . var_export(['host' => $host, 'user' => $user, 'password' => $pass, 'name' => $name], true) . ";\n";
         if (file_put_contents($config_path, $config) === false) {
-            $error = "Could not write config/db.php. Check the folder permissions.";
+            $error = "Could not write config/local.php. Check the folder permissions.";
         } else {
             if (file_exists($allow_file)) @unlink($allow_file);
             $setup_done = true;
@@ -106,7 +73,7 @@ PHP;
 <body>
 <div class="card">
   <?php if ($setup_done): ?>
-    <div class="logo">Safiri<span>Kenya</span></div>
+    <div class="logo">Swift<span>Ride</span></div>
     <div class="success">
       <h3>Done: Database Connected!</h3>
       <p>Your SwiftRide site is now configured. Next steps:</p>
@@ -118,7 +85,7 @@ PHP;
       </ol>
     </div>
   <?php else: ?>
-    <div class="logo">Safiri<span>Kenya</span></div>
+    <div class="logo">Swift<span>Ride</span></div>
     <h2>Database Setup</h2>
     <p class="sub">Enter your InfinityFree MySQL details from cPanel → MySQL Databases</p>
 

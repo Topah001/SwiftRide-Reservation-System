@@ -1,10 +1,16 @@
-<?php include('config/db.php'); ?>
+<?php
+include('config/db.php');
+$facts = $conn->query("SELECT (SELECT COUNT(*) FROM routes WHERE travel_date IS NULL OR travel_date >= CURDATE()) routes, (SELECT COUNT(*) FROM buses) buses,
+    (SELECT COUNT(*) FROM (SELECT origin t FROM routes UNION SELECT destination FROM routes) x) towns, (SELECT MIN(price) FROM routes) cheapest")->fetch_assoc();
+$reviews = $conn->query("SELECT rv.rating, rv.review_text, u.name, r.origin, r.destination FROM reviews rv JOIN users u ON rv.user_id = u.id JOIN bookings b ON rv.booking_id = b.id JOIN routes r ON b.route_id = r.id WHERE rv.rating >= 4 AND rv.review_text != '' ORDER BY rv.id DESC LIMIT 3")->fetch_all(MYSQLI_ASSOC);
+$offer = $conn->query("SELECT * FROM promo_codes WHERE code = 'JAMBO20' AND active = 1 AND used_count < max_uses AND (valid_until IS NULL OR valid_until >= CURDATE())")->fetch_assoc();
+?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>SwiftRide — Kenya's Premier Bus Booking Platform</title>
+  <title>SwiftRide | Book bus tickets in Kenya</title>
 
   <!-- Fonts: Poppins (headings) + JetBrains Mono (tech/data) + DM Sans (body) -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -1264,6 +1270,9 @@
     .city-card.large    { grid-column: span 1; }
     .footer-grid        { grid-template-columns: 1fr; gap: var(--s-lg); }
     .nav-links          { display: none; }
+    .navbar             { gap: 8px; }
+    .nav-actions a      { padding: 8px 12px; font-size: 13px; white-space: nowrap; }
+    .hero-stats         { display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px; }
     .trust-strip        { grid-template-columns: 1fr; }
     .app-points         { grid-template-columns: 1fr; }
   }
@@ -1303,11 +1312,11 @@
 
   <div class="nav-actions">
     <?php if (isset($_SESSION['user_id'])): ?>
-      <span style="font-size:13px;color:var(--text-2)">Hi, <?= htmlspecialchars($_SESSION['user_name']) ?></span>
+      <a href="my_bookings.php" class="btn-nav-login">My bookings</a>
       <a href="logout.php" class="btn-outline">Logout</a>
     <?php else: ?>
       <a href="login.php" class="btn-nav-login">Login</a>
-      <a href="register.php" class="btn-nav-signup">Sign up free</a>
+      <a href="register.php" class="btn-nav-signup">Sign up</a>
     <?php endif; ?>
   </div>
 </nav>
@@ -1338,7 +1347,7 @@
     <div>
       <div class="hero-eyebrow">
         <span class="live-dot"></span>
-        Kenya's #1 Bus Booking Platform
+        Bus tickets across Kenya
       </div>
 
       <h1 class="hero-h1">
@@ -1348,7 +1357,7 @@
       </h1>
 
       <p class="hero-sub">
-        Book bus tickets from Nairobi to Mombasa, Kisumu, Embu and 40+ routes.
+        Book bus tickets from Nairobi to Mombasa, Kisumu, Embu and more.
         Choose your seat, pay via M-Pesa. Instant e-ticket, zero queues.
       </p>
 
@@ -1359,20 +1368,20 @@
 
       <div class="hero-stats">
         <div class="hero-stat">
-          <div class="hero-stat-num mono">40+</div>
-          <div class="hero-stat-label">Routes Covered</div>
+          <div class="hero-stat-num mono"><?= (int)$facts['routes'] ?></div>
+          <div class="hero-stat-label">Routes</div>
         </div>
         <div class="hero-stat">
-          <div class="hero-stat-num mono">500+</div>
-          <div class="hero-stat-label">Daily Passengers</div>
+          <div class="hero-stat-num mono"><?= (int)$facts['buses'] ?></div>
+          <div class="hero-stat-label">Buses</div>
         </div>
         <div class="hero-stat">
-          <div class="hero-stat-num mono">100%</div>
-          <div class="hero-stat-label">M-Pesa Secure</div>
+          <div class="hero-stat-num mono"><?= number_format($facts['cheapest'] ?? 0) ?></div>
+          <div class="hero-stat-label">KES, lowest fare</div>
         </div>
         <div class="hero-stat">
-          <div class="hero-stat-num mono">47</div>
-          <div class="hero-stat-label">Counties Served</div>
+          <div class="hero-stat-num mono"><?= (int)$facts['towns'] ?></div>
+          <div class="hero-stat-label">Towns</div>
         </div>
       </div>
     </div>
@@ -1393,7 +1402,7 @@
               <?php
               $o = mysqli_query($conn,"SELECT DISTINCT origin FROM routes ORDER BY origin");
               while($r = mysqli_fetch_assoc($o)): ?>
-              <option value="<?= $r['origin'] ?>"><?= $r['origin'] ?></option>
+              <option value="<?= e($r['origin']) ?>"><?= e($r['origin']) ?></option>
               <?php endwhile; ?>
             </select>
           </div>
@@ -1405,7 +1414,7 @@
               <?php
               $d = mysqli_query($conn,"SELECT DISTINCT destination FROM routes ORDER BY destination");
               while($r = mysqli_fetch_assoc($d)): ?>
-              <option value="<?= $r['destination'] ?>"><?= $r['destination'] ?></option>
+              <option value="<?= e($r['destination']) ?>"><?= e($r['destination']) ?></option>
               <?php endwhile; ?>
             </select>
           </div>
@@ -1414,7 +1423,7 @@
             <label class="sf-label">Travel Date</label>
             <input class="sf-input" type="date" name="date"
               value="<?= date('Y-m-d') ?>"
-              min="<?= date('Y-m-d') ?>" required>
+              min="<?= date('Y-m-d') ?>" max="<?= last_booking_date() ?>" required>
           </div>
 
           <button type="submit" class="sf-btn">Search Available Buses →</button>
@@ -1533,7 +1542,7 @@
 
     <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:16px;">
       <?php
-      $routes = mysqli_query($conn,"SELECT r.*,b.bus_name,b.bus_type FROM routes r JOIN buses b ON r.bus_id=b.id LIMIT 6");
+      $routes = mysqli_query($conn,"SELECT r.*,b.bus_name,b.bus_type FROM routes r JOIN buses b ON r.bus_id=b.id WHERE r.travel_date IS NULL OR r.travel_date >= CURDATE() LIMIT 6");
       $ri = 0;
       $route_imgs = [
         'Nairobi'    => 'https://images.unsplash.com/photo-1580060839134-75a5edca2e99?w=400&q=80',
@@ -1561,21 +1570,21 @@
          onmouseout="this.style.transform='';this.style.borderColor='rgba(255,255,255,0.08)';this.style.background='rgba(255,255,255,0.04)';this.style.boxShadow=''">
         <!-- Image strip -->
         <div style="height:120px;overflow:hidden;position:relative;">
-          <img src="<?=$img?>" alt="<?=$route['origin']?>" loading="lazy"
+          <img src="<?=$img?>" alt="<?= e($route['origin']) ?>" loading="lazy"
                style="width:100%;height:100%;object-fit:cover;filter:brightness(0.6) saturate(1.2);transition:transform 0.5s;">
           <div style="position:absolute;inset:0;background:linear-gradient(to bottom,transparent 40%,rgba(8,13,20,0.9) 100%);"></div>
           <!-- Bus type badge -->
-          <div style="position:absolute;top:10px;right:10px;background:rgba(0,0,0,0.5);backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,0.15);border-radius:20px;padding:3px 10px;font-size:10px;font-weight:700;color:#fff;letter-spacing:1px;"><?=$route['bus_type']?></div>
+          <div style="position:absolute;top:10px;right:10px;background:rgba(0,0,0,0.5);backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,0.15);border-radius:20px;padding:3px 10px;font-size:10px;font-weight:700;color:#fff;letter-spacing:1px;"><?= e($route['bus_type']) ?></div>
         </div>
         <!-- Card body -->
         <div style="padding:18px 20px 20px;">
           <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
             <div style="font-family:'Poppins',sans-serif;font-size:15px;font-weight:700;color:#fff;display:flex;align-items:center;gap:8px;">
-              <?=$route['origin']?>
+              <?= e($route['origin']) ?>
               <div style="width:28px;height:2px;background:linear-gradient(to right,#3b82f6,#6366f1);border-radius:1px;position:relative;">
                 <div style="position:absolute;right:-4px;top:-3px;width:8px;height:8px;border-radius:50%;background:#6366f1;"></div>
               </div>
-              <?=$route['destination']?>
+              <?= e($route['destination']) ?>
             </div>
           </div>
           <div style="display:flex;align-items:center;justify-content:space-between;">
@@ -1774,36 +1783,25 @@
   </div>
 </section>
 
+<?php if ($reviews): ?>
 <!-- ═══ TESTIMONIALS ═══ -->
 <section class="section testimonials-section">
   <div class="container">
     <div style="text-align:center;margin-bottom:var(--s-2xl)" class="reveal">
       <div class="section-kicker" style="justify-content:center">Testimonials</div>
-      <h2 class="section-h2">What Kenyans Are Saying</h2>
+      <h2 class="section-h2">What passengers say</h2>
     </div>
 
     <div class="testimonials-grid">
-      <?php
-      $testimonials = [
-        ['name'=>'Amina Wanjiku','city'=>'Nairobi','init'=>'AW','color'=>'#3b82f6',
-         'text'=>'Nilibuy tiketi ya Nairobi–Mombasa in 2 minutes! M-Pesa ilifanya iwe rahisi sana. Sitarudi tena kwa stendi.',
-         'stars'=>5],
-        ['name'=>'Brian Otieno','city'=>'Kisumu','init'=>'BO','color'=>'#10b981',
-         'text'=>'The seat selection feature is brilliant. I always get window seat 5 on my Kisumu–Nairobi trips. Highly recommended!',
-         'stars'=>5],
-        ['name'=>'Grace Mwangi','city'=>'Embu','init'=>'GM','color'=>'#f59e0b',
-         'text'=>'My University of Embu commute is now so easy. Book in the morning, show e-ticket at the stage. Simple and fast.',
-         'stars'=>5],
-      ];
-      foreach($testimonials as $i => $t): ?>
+      <?php foreach ($reviews as $i => $t): ?>
       <div class="testimonial-card reveal reveal-delay-<?= $i+1 ?>">
-        <div class="stars"><?= str_repeat('&#9733;', (int)$t['stars']) ?></div>
-        <p class="testimonial-text">"<?= $t['text'] ?>"</p>
+        <div class="stars" aria-label="<?= (int)$t['rating'] ?> out of 5"><?= str_repeat('&#9733;', (int)$t['rating']) ?></div>
+        <p class="testimonial-text">"<?= e($t['review_text']) ?>"</p>
         <div class="testimonial-author">
-          <div class="author-avatar" style="background:linear-gradient(135deg,<?=$t['color']?>,#6366f1)"><?= $t['init'] ?></div>
+          <div class="author-avatar" style="background:linear-gradient(135deg,#3b82f6,#6366f1)"><?= e(mb_strtoupper(mb_substr($t['name'], 0, 1))) ?></div>
           <div>
-            <div class="author-name"><?= $t['name'] ?></div>
-            <div class="author-meta"><?= htmlspecialchars($t['city']) ?>, Kenya</div>
+            <div class="author-name"><?= e(explode(' ', $t['name'])[0]) ?></div>
+            <div class="author-meta"><?= e($t['origin']) ?> → <?= e($t['destination']) ?></div>
           </div>
         </div>
       </div>
@@ -1811,6 +1809,7 @@
     </div>
   </div>
 </section>
+<?php endif; ?>
 
 <!-- ═══ MOBILE APP / COMPETITIVE FEATURES ═══ -->
 <section class="app-section">
@@ -1891,9 +1890,8 @@
           <div class="phone-card" style="margin-bottom:0;">
             <div style="font-family:'Poppins',sans-serif;font-weight:600;color:#0f172a;margin-bottom:8px;">Smart extras</div>
             <div style="display:grid;gap:8px;font-size:13px;color:#475569;">
-              <div>• Save passenger details for next trip</div>
-              <div>• Apply promo or student discount</div>
-              <div>• Receive boarding reminders automatically</div>
+              <div>• Use a promo code when you pay</div>
+              <div>• Move your trip to another date</div>
             </div>
           </div>
         </div>
@@ -1902,6 +1900,7 @@
   </div>
 </section>
 
+<?php if ($offer): ?>
 <!-- ═══ PROMO BANNER ═══ -->
 <section class="promo-section">
   <div class="container">
@@ -1909,8 +1908,8 @@
       <div class="promo-glow"></div>
       <div class="promo-left">
         <div class="promo-kicker mono">Limited Time Offer</div>
-        <div class="promo-title">First Booking?<br>Get 20% Off Your Ticket</div>
-        <div class="promo-sub">Valid for new accounts only · Expires end of month</div>
+        <div class="promo-title">Get <?= $offer['discount_type'] === 'percent' ? (float)$offer['discount_value'] . '%' : 'KES ' . number_format($offer['discount_value']) ?> off<br>one ticket</div>
+        <div class="promo-sub">One use per passenger<?= $offer['valid_until'] ? ' · Ends ' . date('d M Y', strtotime($offer['valid_until'])) : '' ?></div>
       </div>
       <div class="promo-right">
         <div class="promo-code-box">
@@ -1922,22 +1921,7 @@
     </div>
   </div>
 </section>
-
-<!-- ═══ NEWSLETTER ═══ -->
-<section class="newsletter-section">
-  <div class="container">
-    <div class="newsletter-inner reveal">
-      <div class="section-kicker" style="justify-content:center;margin-bottom:var(--s-sm)">Newsletter</div>
-      <div class="newsletter-title">Get Route Alerts & Travel Deals</div>
-      <p class="newsletter-sub">Join 5,000+ Kenyan travellers. No spam — only the best deals on your favourite routes.</p>
-      <form class="newsletter-form" onsubmit="event.preventDefault(); this.innerHTML='<span style=\'padding:12px;color:#10b981;font-weight:600\'>Subscribed! Thank you.</span>'">
-        <input class="newsletter-input" type="email" placeholder="Enter your email address" required>
-        <button type="submit" class="btn-newsletter">Subscribe</button>
-      </form>
-      <p class="newsletter-note">We respect your privacy. Unsubscribe anytime.</p>
-    </div>
-  </div>
-</section>
+<?php endif; ?>
 
 <!-- ═══ FOOTER ═══ -->
 <footer class="site-footer">

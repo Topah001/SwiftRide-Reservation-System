@@ -148,7 +148,7 @@ $top_users = mysqli_query($conn,"SELECT u.name,u.email,COUNT(b.id) trips,COALESC
       <div style="display:flex;align-items:center;gap:12px;margin-bottom:16px">
         <div style="width:24px;height:24px;border-radius:6px;background:var(--surface2);display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;color:var(--text3);flex-shrink:0;font-family:'JetBrains Mono',monospace"><?= $i+1 ?></div>
         <div style="flex:1;min-width:0">
-          <div style="font-size:13px;font-weight:600;color:var(--text);margin-bottom:5px"><?= $r['origin'] ?> → <?= $r['destination'] ?></div>
+          <div style="font-size:13px;font-weight:600;color:var(--text);margin-bottom:5px"><?= e($r['origin']) ?> → <?= e($r['destination']) ?></div>
           <div class="progress"><div class="progress-bar <?= $pb_classes[$i] ?>" style="width:<?= $pct ?>%"></div></div>
         </div>
         <div style="text-align:right;flex-shrink:0">
@@ -220,8 +220,8 @@ $top_users = mysqli_query($conn,"SELECT u.name,u.email,COUNT(b.id) trips,COALESC
           <span class="fw-600"><?= htmlspecialchars($b['uname']) ?></span>
         </div>
       </td>
-      <td><?= $b['origin'] ?> → <?= $b['destination'] ?></td>
-      <td class="text-dim"><?= $b['bus_name'] ?></td>
+      <td><?= e($b['origin']) ?> → <?= e($b['destination']) ?></td>
+      <td class="text-dim"><?= e($b['bus_name']) ?></td>
       <td><span class="badge bb"><?= $b['seat_number'] ?></span></td>
       <td><strong class="mono">KES <?= number_format($b['total_price']) ?></strong></td>
       <td>
@@ -251,7 +251,7 @@ $top_users = mysqli_query($conn,"SELECT u.name,u.email,COUNT(b.id) trips,COALESC
       <?php $n=0; while($p=mysqli_fetch_assoc($recent_pay)): $n++; ?>
       <tr>
         <td class="fw-600"><?= htmlspecialchars($p['uname']) ?></td>
-        <td class="text-dim text-sm"><?= $p['origin'] ?>→<?= $p['destination'] ?></td>
+        <td class="text-dim text-sm"><?= e($p['origin']) ?>→<?= e($p['destination']) ?></td>
         <td class="mono fw-700">KES <?= number_format($p['amount']) ?></td>
         <td><span class="mono text-xs text-green"><?= $p['mpesa_code']??'—' ?></span></td>
         <td>
@@ -282,7 +282,7 @@ $top_users = mysqli_query($conn,"SELECT u.name,u.email,COUNT(b.id) trips,COALESC
             <div class="avatar avatar-sm"><?= strtoupper(substr($u['name'],0,1)) ?></div>
             <div>
               <div class="fw-600 text-sm"><?= htmlspecialchars($u['name']) ?></div>
-              <div class="text-xs text-dim"><?= $u['email'] ?></div>
+              <div class="text-xs text-dim"><?= e($u['email']) ?></div>
             </div>
           </div>
         </td>

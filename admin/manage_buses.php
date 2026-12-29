@@ -27,8 +27,8 @@ if (isset($_GET['del'])) {
 // Add bus
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['add'])) {
     csrf_verify();
-    $name  = safe_str($_POST['bus_name']   ?? '', 100);
-    $num   = safe_str($_POST['bus_number'] ?? '', 20);
+    $name  = plain_text($_POST['bus_name']   ?? '');
+    $num   = plain_text($_POST['bus_number'] ?? '', 20);
     $seats = safe_int($_POST['total_seats']?? 0, 10, 65);
     $type  = in_array($_POST['bus_type'] ?? '', ['Standard','Executive','VIP','Luxury','Express'])
              ? $_POST['bus_type'] : 'Standard';
@@ -124,10 +124,10 @@ include('_layout.php');
     <div style="display:flex;align-items:center;gap:12px;padding:16px 20px;border-bottom:1px solid var(--border)">
       <div style="width:40px;height:40px;border-radius:var(--r2);background:rgba(59,130,246,0.1);display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:20px;height:20px;color:#60a5fa"><rect x="1" y="3" width="22" height="13" rx="2"/><path d="M5 19h14M3 16l2 3M19 16l2 3"/></svg></div>
       <div style="flex:1;min-width:0">
-        <div class="fw-700" style="font-size:14px"><?=htmlspecialchars($b['bus_name'])?></div>
-        <div class="text-dim text-xs mono" style="margin-top:2px"><?=$b['bus_number']?> · <?=$b['total_seats']?> seats · <?=$b['routes_count']?> routes · <?=$b['total_trips']?> trips</div>
+        <div class="fw-700" style="font-size:14px"><?= e($b['bus_name']) ?></div>
+        <div class="text-dim text-xs mono" style="margin-top:2px"><?= e($b['bus_number']) ?> · <?=$b['total_seats']?> seats · <?=$b['routes_count']?> routes · <?=$b['total_trips']?> trips</div>
       </div>
-      <span class="badge <?=$bc?>"><?=$b['bus_type']?></span>
+      <span class="badge <?=$bc?>"><?= e($b['bus_type']) ?></span>
       <a href="seat_manager.php?bus=<?=$b['id']?>" class="btn btn-ghost btn-xs">Seats</a>
       <a href="?del=<?=$b['id']?>&csrf_token=<?=csrf_token()?>" onclick="return confirm('Delete this bus and its seats?')" class="btn btn-danger btn-xs">Del</a>
     </div>

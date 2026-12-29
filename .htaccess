@@ -1,4 +1,4 @@
-# SafiriKenya — InfinityFree .htaccess
+# SwiftRide, InfinityFree .htaccess
 # Upload this to your root directory (htdocs/)
 
 Options -Indexes
@@ -17,7 +17,7 @@ RewriteCond %{REMOTE_ADDR} !^(127\.0\.0\.1|::1)$
 RewriteRule ^migrate_security\.php$ - [F,L]
 
 # ── Block access to database folder ──
-RewriteRule ^database/.*$ - [F,L]
+RewriteRule ^(database|tests)/.*$ - [F,L]
 
 # ── Block access to README ──
 RewriteRule ^README\.md$ - [F,L]

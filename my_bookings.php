@@ -13,13 +13,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['booking_action'] ?? '') ==
     csrf_verify();
     $cancel_id = safe_int($_POST['booking_id'] ?? 0, 1);
     assert_booking_owner($conn, $cancel_id);
+    $bk = $conn->query("SELECT b.*, r.origin, r.destination, r.departure_time FROM bookings b JOIN routes r ON b.route_id = r.id WHERE b.id = $cancel_id")->fetch_assoc();
+    if (change_problem($conn, $bk)) { header("Location: my_bookings.php?msg=too_late"); exit; }
     $cs = $conn->prepare("UPDATE bookings SET status = 'cancelled' WHERE id = ? AND user_id = ?");
     $cs->bind_param('ii', $cancel_id, $uid);
     $cs->execute();
     $cs->close();
     security_log_event($conn, 'booking_cancelled', $uid, "booking_id=$cancel_id");
-    header("Location: my_bookings.php"); exit;
+    email_send_cancellation($_SESSION['user_email'], $_SESSION['user_name'], $bk['origin'], $bk['destination'], ticket_code($cancel_id, $uid));
+    header("Location: my_bookings.php?msg=cancelled"); exit;
 }
+
+release_unpaid_seats($conn);
+$messages = [
+    'cancelled' => ['success', 'Your booking is cancelled.'],
+    'too_late'  => ['error', 'It is too late to change that booking.'],
+    'left'      => ['error', 'That bus has already left, so the booking was closed.'],
+    'moved'     => ['success', 'Your trip has been moved. Your ticket shows the new date and seat.'],
+];
+$note = $messages[$_GET['msg'] ?? ''] ?? null;
 
 $stmt = $conn->prepare("
     SELECT bk.*, r.origin, r.destination, r.departure_time, r.price, b.bus_name, b.bus_number
@@ -27,7 +39,7 @@ $stmt = $conn->prepare("
     JOIN routes r ON bk.route_id = r.id
     JOIN buses b  ON r.bus_id    = b.id
     WHERE bk.user_id = ?
-    ORDER BY bk.booking_date DESC
+    ORDER BY bk.travel_date DESC, bk.id DESC
 ");
 $stmt->bind_param('i', $uid);
 $stmt->execute();
@@ -44,7 +56,7 @@ $stmt->close();
 </head>
 <body>
 <nav>
-  <a class="nav-brand" href="index.php">SwiftRide <span>Bus</span>Pesa</a>
+  <a class="nav-brand" href="index.php">SwiftRide</a>
   <div class="nav-links">
     <a href="search.php">Search Buses</a>
     <span style="color:rgba(255,255,255,0.5);font-size:13px">Hi, <?= htmlspecialchars($_SESSION['user_name'], ENT_QUOTES, 'UTF-8', false) ?></span>
@@ -56,6 +68,10 @@ $stmt->close();
   <h2 class="page-title">My Bookings</h2>
   <p class="page-subtitle">All your bus ticket bookings in one place</p>
 
+  <?php if ($note): ?>
+  <div class="alert alert-<?= $note[0] ?> mb-4"><?= $note[1] ?></div>
+  <?php endif; ?>
+
   <?php if (mysqli_num_rows($bookings) === 0): ?>
   <div class="card text-center" style="padding:60px">
     <div style="font-size:48px;margin-bottom:16px"></div>
@@ -65,14 +81,14 @@ $stmt->close();
   </div>
   <?php else: ?>
 
-  <table>
+  <table class="stack-table">
     <thead>
       <tr>
         <th>#</th>
         <th>Route</th>
         <th>Bus</th>
         <th>Seat</th>
-        <th>Date</th>
+        <th>Travel date</th>
         <th>Departure</th>
         <th>Amount</th>
         <th>Status</th>
@@ -83,12 +99,12 @@ $stmt->close();
     <?php while ($b = mysqli_fetch_assoc($bookings)): ?>
     <tr>
       <td>#<?= $b['id'] ?></td>
-      <td><strong><?= $b['origin'] ?> → <?= $b['destination'] ?></strong></td>
-      <td><?= $b['bus_name'] ?></td>
-      <td>Seat <?= $b['seat_number'] ?></td>
-      <td><?= date('d M Y', strtotime($b['booking_date'])) ?></td>
-      <td><?= date('H:i', strtotime($b['departure_time'])) ?></td>
-      <td><strong>KES <?= number_format($b['price']) ?></strong></td>
+      <td data-label="Route"><strong><?= e($b['origin']) ?> → <?= e($b['destination']) ?></strong></td>
+      <td data-label="Bus"><?= e($b['bus_name']) ?></td>
+      <td data-label="Seat">Seat <?= $b['seat_number'] ?></td>
+      <td data-label="Travel date"><?= date('d M Y', strtotime($b['travel_date'])) ?></td>
+      <td data-label="Departure"><?= date('H:i', strtotime($b['departure_time'])) ?></td>
+      <td data-label="Amount"><strong>KES <?= number_format($b['total_price']) ?></strong></td>
       <td>
         <?php if ($b['status'] === 'confirmed'): ?>
           <span class="badge badge-success">Confirmed</span>
@@ -103,6 +119,12 @@ $stmt->close();
           <a href="confirmation.php?booking=<?= $b['id'] ?>" class="btn btn-secondary" style="padding:6px 14px;font-size:12px">View Ticket</a>
         <?php elseif ($b['status'] === 'pending'): ?>
           <a href="payment.php?booking=<?= $b['id'] ?>" class="btn btn-primary" style="padding:6px 14px;font-size:12px">Pay Now</a>
+          <form method="POST" style="display:inline" onsubmit="return confirm('Cancel this booking?')">
+            <?= csrf_field() ?>
+            <input type="hidden" name="booking_action" value="cancel">
+            <input type="hidden" name="booking_id" value="<?= $b['id'] ?>">
+            <button type="submit" class="btn btn-secondary" style="padding:6px 14px;font-size:12px">Cancel</button>
+          </form>
         <?php endif; ?>
       </td>
     </tr>

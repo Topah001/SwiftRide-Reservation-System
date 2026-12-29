@@ -21,13 +21,13 @@ if (isset($_GET['del'])) {
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_verify();
-    $origin  = safe_str($_POST['origin']      ?? '', 100);
-    $dest    = safe_str($_POST['destination'] ?? '', 100);
+    $origin  = plain_text($_POST['origin']      ?? '');
+    $dest    = plain_text($_POST['destination'] ?? '');
     $dep     = preg_match('/^\d{2}:\d{2}$/', $_POST['departure_time'] ?? '') ? $_POST['departure_time'] : '';
     $arr     = preg_match('/^\d{2}:\d{2}$/', $_POST['arrival_time']   ?? '') ? $_POST['arrival_time']   : '';
     $price   = max(0, (float)($_POST['price']  ?? 0));
     $bus_id  = safe_int($_POST['bus_id']       ?? 0, 1);
-    $date    = preg_match('/^\d{4}-\d{2}-\d{2}$/', $_POST['travel_date'] ?? '') ? $_POST['travel_date'] : date('Y-m-d');
+    $date    = preg_match('/^\d{4}-\d{2}-\d{2}$/', $_POST['travel_date'] ?? '') ? $_POST['travel_date'] : null; // empty = runs every day
 
     if (!$origin || !$dest || !$dep || !$price || !$bus_id) {
         $err = "Please fill in all required fields.";
@@ -35,7 +35,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $stmt = $conn->prepare("INSERT INTO routes (origin, destination, departure_time, arrival_time, price, bus_id, travel_date) VALUES (?, ?, ?, ?, ?, ?, ?)");
         $stmt->bind_param('ssssdis', $origin, $dest, $dep, $arr, $price, $bus_id, $date);
         $stmt->execute(); $stmt->close();
-        security_log_event($conn, 'route_added', (int)$_SESSION['admin_id'], "route=$origin→$dest");
+        security_log_event($conn, 'route_added', (int)$_SESSION['admin_id'], "route={$origin} → {$dest}");
         $msg = "Route '$origin → $dest' added!";
     }
 }
@@ -76,7 +76,7 @@ include('_layout.php');
           <select class="form-select" name="bus_id" required>
             <option value="">-- Select Bus --</option>
             <?php $b2=mysqli_query($conn,"SELECT * FROM buses ORDER BY bus_name"); while($b=mysqli_fetch_assoc($b2)): ?>
-            <option value="<?=$b['id']?>"><?=htmlspecialchars($b['bus_name'])?> (<?=$b['bus_number']?>)</option>
+            <option value="<?=$b['id']?>"><?= e($b['bus_name']) ?> (<?= e($b['bus_number']) ?>)</option>
             <?php endwhile; ?>
           </select>
         </div>
@@ -94,7 +94,8 @@ include('_layout.php');
         </div>
         <div class="form-group">
           <label class="form-label">Travel Date</label>
-          <input class="form-input" type="date" name="travel_date" value="<?=date('Y-m-d')?>" required>
+          <input class="form-input" type="date" name="travel_date" min="<?=date('Y-m-d')?>">
+          <small class="text-dim">Leave empty for a bus that runs every day</small>
         </div>
       </div>
       <button type="submit" class="btn btn-primary mt-4">+ Add Route</button>
@@ -108,21 +109,21 @@ include('_layout.php');
     <span class="badge bb"><?=mysqli_num_rows($routes)?> routes</span>
   </div>
   <table class="tbl">
-    <thead><tr><th>#</th><th>Route</th><th>Bus</th><th>Departure</th><th>Arrival</th><th>Price</th><th>Bookings</th><th>Date</th><th>Action</th></tr></thead>
+    <thead><tr><th>#</th><th>Route</th><th>Bus</th><th>Departure</th><th>Arrival</th><th>Price</th><th>Bookings</th><th>Runs</th><th>Action</th></tr></thead>
     <tbody>
     <?php while($r=mysqli_fetch_assoc($routes)): ?>
     <tr>
       <td class="mono text-dim">#<?=$r['id']?></td>
-      <td class="fw-700"><?=$r['origin']?> → <?=$r['destination']?></td>
+      <td class="fw-700"><?= e($r['origin']) ?> → <?= e($r['destination']) ?></td>
       <td>
-        <div><?=htmlspecialchars($r['bus_name'])?></div>
-        <span class="badge bb text-xs"><?=$r['bus_type']?></span>
+        <div><?= e($r['bus_name']) ?></div>
+        <span class="badge bb text-xs"><?= e($r['bus_type']) ?></span>
       </td>
       <td class="mono"><?=date('H:i',strtotime($r['departure_time']))?></td>
       <td class="mono"><?=date('H:i',strtotime($r['arrival_time']))?></td>
       <td class="mono fw-700 text-green">KES <?=number_format($r['price'])?></td>
       <td><span class="badge bb"><?=$r['bookings']?></span></td>
-      <td class="text-dim mono text-xs"><?=$r['travel_date']?date('d M y',strtotime($r['travel_date'])):'Daily'?></td>
+      <td class="text-dim mono text-xs"><?=$r['travel_date']?date('d M y',strtotime($r['travel_date'])):'Every day'?></td>
       <td>
         <a href="?del=<?=$r['id']?>&csrf_token=<?=csrf_token()?>" onclick="return confirm('Delete this route? A route with bookings cannot be deleted.')" class="btn btn-danger btn-xs">Delete</a>
       </td>

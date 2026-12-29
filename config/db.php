@@ -3,17 +3,25 @@
 // Project: SwiftRide - Online Bus Reservation System
 // University of Embu | TechCentric Group | 2026
 
-$host     = "localhost";
-$user     = "root";
-$password = "";
-$database = "bus_system";
+// Connection details come from config/local.php (written by setup.php), then from the
+// server's environment, then from the XAMPP defaults
+$local    = is_file(__DIR__ . '/local.php') ? require __DIR__ . '/local.php' : [];
+$host     = $local['host']     ?? (getenv('DB_HOST')     ?: "localhost");
+$user     = $local['user']     ?? (getenv('DB_USER')     ?: "root");
+$password = $local['password'] ?? (getenv('DB_PASSWORD') ?: "");
+$database = $local['name']     ?? (getenv('DB_NAME')     ?: "bus_system");
+
+// Travel dates and departure times are Kenyan time
+date_default_timezone_set('Africa/Nairobi');
 
 // Start session before any output
 if (session_status() === PHP_SESSION_NONE) {
     ini_set('session.cookie_httponly', '1');
+    ini_set('session.cookie_samesite', 'Lax');
     ini_set('session.use_strict_mode', '1');
     ini_set('session.gc_maxlifetime', '7200');
     ini_set('session.name', 'SAFIRI_SID');
+    if (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ini_set('session.cookie_secure', '1');
     session_start();
 }
 
@@ -44,9 +52,28 @@ if (!$conn || $conn->connect_error) {
 
 // Set character encoding to UTF-8
 $conn->set_charset('utf8mb4');
+$conn->query("SET time_zone = '+03:00'");
 
 // Load security functions
 require_once __DIR__ . '/security.php';
 
-// Load email functions  
+// Load email functions
 require_once __DIR__ . '/mailer.php';
+
+// Load booking rules
+require_once __DIR__ . '/booking.php';
+upgrade_bookings_table($conn);
+
+// Sign out a passenger whose account was blocked or deleted
+if (isset($_SESSION['user_id'])) {
+    $row = $conn->query("SELECT blocked FROM users WHERE id = " . (int)$_SESSION['user_id'])->fetch_assoc();
+    if (!$row || (int)$row['blocked'] === 1) {
+        unset($_SESSION['user_id'], $_SESSION['user_name'], $_SESSION['user_email']);
+    }
+}
+
+// Close the public site while maintenance mode is on. Admins can still look at it.
+$is_admin_page = basename(dirname($_SERVER['SCRIPT_NAME'] ?? '')) === 'admin';
+if (!$is_admin_page && empty($_SESSION['admin_id']) && setting($conn, 'maintenance_mode', '0') === '1') {
+    show_maintenance_page($conn);
+}

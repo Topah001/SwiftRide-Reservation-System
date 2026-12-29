@@ -107,7 +107,13 @@
     .footer-links a{font-size:13px;color:rgba(255,255,255,0.35);text-decoration:none;transition:color 0.2s}
     .footer-links a:hover{color:#fff}
 
+    .nav-logo{margin-right:auto}
+    html{overflow-x:clip}
+    body{overflow-x:clip}
     @media(max-width:768px){
+      .nav{padding:0 20px}
+      .story-grid>*{min-width:0}
+      .story-grid img{max-width:100%}
       .container{padding:0 24px}
       .story-grid,.mission-grid,.stats-band,.team-grid,.values-grid{grid-template-columns:1fr}
       .nav-links{display:none}
@@ -121,7 +127,7 @@
 <nav class="nav">
   <a href="index.php" class="nav-logo">
     <div class="nav-logo-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="width:18px;height:18px"><rect x="1" y="3" width="22" height="13" rx="2"/><path d="M5 19h14M3 16l2 3M19 16l2 3"/></svg></div>
-    <span class="nav-logo-text">Safiri<span>Kenya</span></span>
+    <span class="nav-logo-text">Swift<span>Ride</span></span>
   </a>
   <div class="nav-links">
     <a href="index.php">Home</a>
@@ -170,20 +176,6 @@
 
 <div class="divider"></div>
 
-<!-- STATS -->
-<section class="section">
-  <div class="container">
-    <div class="stats-band">
-      <div><div class="stat-val">40+</div><div class="stat-lbl">Routes Nationwide</div></div>
-      <div><div class="stat-val">47</div><div class="stat-lbl">Counties Connected</div></div>
-      <div><div class="stat-val">500+</div><div class="stat-lbl">Daily Passengers</div></div>
-      <div><div class="stat-val">100%</div><div class="stat-lbl">M-Pesa Secure</div></div>
-    </div>
-  </div>
-</section>
-
-<div class="divider"></div>
-
 <!-- MISSION & VISION -->
 <section class="section">
   <div class="container">
@@ -222,7 +214,7 @@
     <div class="values-grid">
       <div class="value-item">
         <div class="value-icon" style="background:rgba(59,130,246,0.12)"></div>
-        <div><div class="value-title">Trustworthiness</div><div class="value-desc">Every payment, every ticket, every seat is guaranteed. We don't oversell, we don't hide fees.</div></div>
+        <div><div class="value-title">Trustworthiness</div><div class="value-desc">Each seat is sold once per trip, and any booking fee is shown before you pay.</div></div>
       </div>
       <div class="value-item">
         <div class="value-icon" style="background:rgba(16,185,129,0.12)"></div>
@@ -230,11 +222,11 @@
       </div>
       <div class="value-item">
         <div class="value-icon" style="background:rgba(245,158,11,0.12)"></div>
-        <div><div class="value-title">Speed & Reliability</div><div class="value-desc">From search to e-ticket in under 3 minutes. Real-time seat maps. Instant M-Pesa confirmation.</div></div>
+        <div><div class="value-title">Speed & Reliability</div><div class="value-desc">A short path from search to e-ticket, with a seat map that shows what is free.</div></div>
       </div>
       <div class="value-item">
         <div class="value-icon" style="background:rgba(139,92,246,0.12)"></div>
-        <div><div class="value-title">Safety First</div><div class="value-desc">We only list NTSA-compliant buses. Your data is encrypted. Your journey is protected.</div></div>
+        <div><div class="value-title">Safety First</div><div class="value-desc">Passwords are stored as one-way hashes, and only you and the operator can see your bookings.</div></div>
       </div>
       <div class="value-item">
         <div class="value-icon" style="background:rgba(20,184,166,0.12)"></div>
@@ -287,7 +279,7 @@
     <div class="cta-section">
       <div class="cta-glow"></div>
       <h2 class="cta-h2">Ready to Travel Smarter?</h2>
-      <p class="cta-sub">Join thousands of Kenyan travellers who book their bus tickets with SwiftRide every day.</p>
+      <p class="cta-sub">Search a route, pick a seat and get your ticket on your phone.</p>
       <a href="register.php" class="cta-btn">
         Get Started Free
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>

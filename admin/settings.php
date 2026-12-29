@@ -41,7 +41,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_settings'])) {
     $allowed = ['site_name','site_tagline','mpesa_paybill','contact_email','contact_phone','booking_fee','cancellation_hrs'];
     foreach ($allowed as $f) {
         if (isset($_POST[$f])) {
-            $val = safe_str($_POST[$f], 255);
+            $val = plain_text($_POST[$f], 255);
             $stmt = $conn->prepare("INSERT INTO system_settings (setting_key,setting_value) VALUES (?,?) ON DUPLICATE KEY UPDATE setting_value=?");
             $stmt->bind_param('sss', $f, $val, $val);
             $stmt->execute(); $stmt->close();
@@ -84,6 +84,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['change_pass'])) {
         $stmt->bind_param('si', $hashed, $aid);
         $stmt->execute(); $stmt->close();
         security_log_event($conn, 'admin_password_changed', $aid, '');
+        $_SESSION['default_password'] = $new === 'admin123';
         $msg = "Password changed successfully.";
     }
 }
@@ -121,32 +122,32 @@ include('_layout.php');
           <?= csrf_field() ?>
           <div class="form-group">
             <label class="form-label">Site Name</label>
-            <input class="form-input" type="text" name="site_name" value="<?=htmlspecialchars($settings['site_name']??'SwiftRide')?>" required>
+            <input class="form-input" type="text" name="site_name" value="<?=e($settings['site_name']??'SwiftRide')?>" required>
           </div>
           <div class="form-group">
             <label class="form-label">Site Tagline</label>
-            <input class="form-input" type="text" name="site_tagline" value="<?=htmlspecialchars($settings['site_tagline']??'')?>">
+            <input class="form-input" type="text" name="site_tagline" value="<?=e($settings['site_tagline']??'')?>">
           </div>
           <div class="form-group">
             <label class="form-label">M-Pesa Paybill Number</label>
-            <input class="form-input mono" type="text" name="mpesa_paybill" value="<?=htmlspecialchars($settings['mpesa_paybill']??'123456')?>">
+            <input class="form-input mono" type="text" name="mpesa_paybill" value="<?=e($settings['mpesa_paybill']??'123456')?>">
           </div>
           <div class="form-row form-row-2">
             <div class="form-group">
               <label class="form-label">Contact Email</label>
-              <input class="form-input" type="email" name="contact_email" value="<?=htmlspecialchars($settings['contact_email']??'')?>">
+              <input class="form-input" type="email" name="contact_email" value="<?=e($settings['contact_email']??'')?>">
             </div>
             <div class="form-group">
               <label class="form-label">Contact Phone</label>
-              <input class="form-input mono" type="text" name="contact_phone" value="<?=htmlspecialchars($settings['contact_phone']??'')?>">
+              <input class="form-input mono" type="text" name="contact_phone" value="<?=e($settings['contact_phone']??'')?>">
             </div>
             <div class="form-group">
               <label class="form-label">Booking Service Fee (KES)</label>
-              <input class="form-input mono" type="number" name="booking_fee" value="<?=htmlspecialchars($settings['booking_fee']??'0')?>" min="0">
+              <input class="form-input mono" type="number" name="booking_fee" value="<?=e($settings['booking_fee']??'0')?>" min="0">
             </div>
             <div class="form-group">
               <label class="form-label">Free Cancellation Window (hrs)</label>
-              <input class="form-input mono" type="number" name="cancellation_hrs" value="<?=htmlspecialchars($settings['cancellation_hrs']??'2')?>" min="0">
+              <input class="form-input mono" type="number" name="cancellation_hrs" value="<?=e($settings['cancellation_hrs']??'2')?>" min="0">
             </div>
           </div>
           <div class="form-group">

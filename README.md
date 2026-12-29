@@ -141,18 +141,18 @@ http://localhost/bus-reservation-system/admin/login.php
 
 ## Database Configuration
 
-The database connection is configured in `config/db.php`. The default settings work with a standard XAMPP installation:
+The default settings work with a standard XAMPP installation (user `root`, no password, database `bus_system`).
 
-```php
-$host     = "localhost";
-$user     = "root";
-$password = "";
-$database = "bus_system";
-```
+To use other details, choose one:
 
-If your XAMPP MySQL uses a different root password, update the `$password` value in this file.
+- Open `setup.php` and fill in the form. It saves them in `config/local.php`. It opens only from localhost; on a live server, first upload an empty file named `config/allow_setup.txt` to unlock it.
+- Set `DB_HOST`, `DB_USER`, `DB_PASSWORD` and `DB_NAME` in the server's environment.
 
-`setup.php` can write this file for you. It opens only from localhost; on a live server, first upload an empty file named `config/allow_setup.txt` to unlock it.
+Emails (booking, cancellation and password reset) need a [Resend](https://resend.com) key. Set `RESEND_API_KEY`, `RESEND_FROM` and `SITE_URL` in the environment. Without a key no email is sent, and the password reset page tells passengers to contact you.
+
+### Updating from an older version
+
+Copy the new files over the old ones, but keep a copy of your old `config/db.php` if you changed it. The first page you open adds the new booking columns by itself. Existing routes become daily routes, which is how they already behaved.
 
 ---
 
@@ -164,15 +164,14 @@ If your XAMPP MySQL uses a different root password, update the `$password` value
 - Search form with origin, destination and travel date
 - Popular routes section with route images
 - Scrolling gallery of Kenyan destinations
-- Testimonials from users
+- Recent passenger reviews
 - How It Works section
-- Newsletter signup
 
 **Booking Flow**
 1. Search for available buses by origin, destination and date
 2. View available buses with times, prices and available seats
-3. Select a seat on the interactive visual seat map
-4. Confirm the booking details
+3. Select a seat on the seat map. Seats are sold per travel date and held for 30 minutes
+4. Confirm the booking details, and add a promo code if you have one
 5. Enter M-Pesa phone number and transaction code (simulated payment)
 6. Receive a digital e-ticket with booking reference number
 7. Leave a star rating and written review after travel
@@ -180,7 +179,8 @@ If your XAMPP MySQL uses a different root password, update the `$password` value
 **User Account**
 - Create account with email and password
 - View all past and upcoming bookings
-- Cancel bookings
+- Cancel a booking or move it to another date, up to the number of hours set by the admin
+- Reset a forgotten password by email
 
 ### Admin Features
 
@@ -406,3 +406,16 @@ The SQL file includes sample data to demonstrate all features immediately after 
 - **Year:** 2026
 - **Version:** 1.0
 - **Copyright:** © 2026 SwiftRide — by TechCentric Group, University of Embu
+
+---
+
+## Tests
+
+With Docker installed, this starts the whole site with a throwaway database and checks it:
+
+```
+docker build -t swiftride-test tests
+docker run --rm --tmpfs /d -v "%cd%:/r:ro" swiftride-test
+```
+
+In PowerShell, write `${PWD}` instead of `%cd%`.

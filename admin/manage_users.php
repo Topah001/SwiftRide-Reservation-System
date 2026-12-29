@@ -120,7 +120,7 @@ include('_layout.php');
           <div class="avatar avatar-sm" style="<?=$u['blocked']?'opacity:.4':''?>"><?=strtoupper(substr($u['name'],0,1))?></div>
           <div>
             <div class="user-cell-name <?=$u['blocked']?'text-dim':''?>"><?=htmlspecialchars($u['name'])?></div>
-            <div class="user-cell-sub"><?=$u['email']?></div>
+            <div class="user-cell-sub"><?= e($u['email']) ?></div>
           </div>
         </div>
       </td>

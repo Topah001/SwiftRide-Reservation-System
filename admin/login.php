@@ -26,6 +26,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($admin && verify_password($conn, $plain, $admin['password'], 'admin', $admin['id'])) {
                 session_regenerate_id(true);
                 $_SESSION['admin_id']   = $admin['id'];
+                $_SESSION['default_password'] = ($_POST['password'] ?? '') === 'admin123';
                 $_SESSION['admin_name'] = $admin['username'];
                 $_SESSION['_created']   = time();
                 security_log_event($conn, 'admin_login_success', $admin['id'], "user=$username");
@@ -111,7 +112,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
   <div class="card">
     <div class="logo">
       <div class="logo-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="width:22px;height:22px;color:#fff"><rect x="1" y="3" width="22" height="13" rx="2"/><path d="M5 19h14M3 16l2 3M19 16l2 3"/></svg></div>
-      <span class="logo-text">Safiri<span>Kenya</span></span>
+      <span class="logo-text">Swift<span>Ride</span></span>
       <span class="logo-badge">ADMIN</span>
     </div>
 

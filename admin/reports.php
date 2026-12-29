@@ -144,7 +144,7 @@ for($d=0;$d<7;$d++) {
     ?>
     <tr>
       <td class="mono text-dim"><?=$i++?></td>
-      <td class="fw-700"><?=$r['origin']?> → <?=$r['destination']?></td>
+      <td class="fw-700"><?= e($r['origin']) ?> → <?= e($r['destination']) ?></td>
       <td><span class="badge bb"><?=$r['bookings']?></span></td>
       <td class="mono fw-700 text-green">KES <?=number_format($r['revenue'])?></td>
       <td class="mono text-dim">KES <?=number_format($avg)?></td>
@@ -174,8 +174,8 @@ for($d=0;$d<7;$d++) {
       $cls=$util>=80?'pb-red':($util>=50?'pb-amber':'pb-green');
     ?>
     <tr>
-      <td class="fw-700"><?=htmlspecialchars($b['bus_name'])?></td>
-      <td class="mono text-dim"><?=$b['bus_number']?></td>
+      <td class="fw-700"><?= e($b['bus_name']) ?></td>
+      <td class="mono text-dim"><?= e($b['bus_number']) ?></td>
       <td class="mono"><?=$b['total_seats']?> seats</td>
       <td><span class="badge bb"><?=$b['bookings']?> trips</span></td>
       <td style="min-width:160px">

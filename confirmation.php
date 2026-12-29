@@ -34,14 +34,16 @@ if (!$booking) {
 
 $dep = date('H:i', strtotime($booking['departure_time']));
 $arr = date('H:i', strtotime($booking['arrival_time']));
-$ticket_code = !empty($booking['ticket_code']) ? $booking['ticket_code'] : ('SK' . strtoupper(substr(md5($booking_id . $booking['user_id']), 0, 8)));
+$ticket_code = ticket_code($booking_id, $booking['user_id']);
 $status = strtolower($booking['status'] ?? 'confirmed');
-$can_manage = in_array($status, ['confirmed', 'rescheduled'], true);
-$travel_date = date('d M Y', strtotime($booking['booking_date']));
+$why_not = change_problem($conn, $booking);
+$has_left = departs_at($booking['travel_date'], $booking['departure_time']) <= time();
+$can_manage = $status === 'confirmed' && !$has_left;
+$travel_date = date('d M Y', strtotime($booking['travel_date']));
 $route_query = http_build_query([
     'origin' => $booking['origin'],
     'destination' => $booking['destination'],
-    'date' => date('Y-m-d', strtotime($booking['booking_date']))
+    'date' => max(date('Y-m-d'), $booking['travel_date'])
 ]);
 $rebook_url = 'search.php?' . $route_query;
 
@@ -112,7 +114,7 @@ $machine_rows = [
       <div class="journey-strip">
         <div class="journey-stop">
           <span class="journey-time"><?= $dep ?></span>
-          <span class="journey-city"><?= htmlspecialchars($booking['origin']) ?></span>
+          <span class="journey-city"><?= e($booking['origin']) ?></span>
         </div>
         <div class="journey-arrow">
           <span>&rarr;</span>
@@ -120,7 +122,7 @@ $machine_rows = [
         </div>
         <div class="journey-stop">
           <span class="journey-time"><?= $arr ?></span>
-          <span class="journey-city"><?= htmlspecialchars($booking['destination']) ?></span>
+          <span class="journey-city"><?= e($booking['destination']) ?></span>
         </div>
       </div>
 
@@ -139,15 +141,15 @@ $machine_rows = [
         </div>
         <div class="ticket-item">
           <label>Bus</label>
-          <p><?= htmlspecialchars($booking['bus_name']) ?></p>
+          <p><?= e($booking['bus_name']) ?></p>
         </div>
         <div class="ticket-item">
           <label>Bus Number</label>
-          <p><?= htmlspecialchars($booking['bus_number']) ?></p>
+          <p><?= e($booking['bus_number']) ?></p>
         </div>
         <div class="ticket-item">
           <label>Amount Paid</label>
-          <p style="color:var(--accent)">KES <?= number_format($booking['price']) ?></p>
+          <p style="color:var(--accent)">KES <?= number_format($booking['total_price']) ?></p>
         </div>
         <div class="ticket-item">
           <label>M-Pesa Code</label>
@@ -180,6 +182,7 @@ $machine_rows = [
   </div>
 
   <div class="booking-actions-panel">
+    <button type="button" class="btn btn-outline" onclick="window.print()">Print ticket</button>
     <a href="my_bookings.php" class="btn btn-outline">View All Bookings</a>
     <a href="<?= htmlspecialchars($rebook_url) ?>" class="btn btn-secondary">Rebook This Route</a>
     <a href="index.php" class="btn btn-primary">Book Another Trip</a>
@@ -194,37 +197,42 @@ $machine_rows = [
       </div>
     </div>
 
+    <?php if ($why_not): ?>
+    <p><?= e($why_not) ?></p>
+    <?php else: ?>
     <div class="manage-grid">
       <div class="manage-card">
-        <h4>Reschedule</h4>
-        <p>Pick the same route again using your current travel details as a shortcut.</p>
-        <a href="<?= htmlspecialchars($rebook_url) ?>" class="btn btn-secondary btn-full">Choose a New Trip</a>
-        <small>Your existing booking may show as rescheduled after you complete a new one, depending on system rules.</small>
+        <h4>Move to another date</h4>
+        <p>Keep this route and pick a new date and seat. It costs nothing extra.</p>
+        <a href="reschedule.php?booking=<?= $booking_id ?>" class="btn btn-secondary btn-full">Change date</a>
       </div>
       <div class="manage-card">
         <h4>Cancel Booking</h4>
         <p>Only cancel if you are sure you will not travel with this ticket.</p>
-        <form method="POST" action="my_bookings.php" onsubmit="return confirm('Cancel this booking? This action marks the ticket as cancelled.');">
+        <form method="POST" action="my_bookings.php" onsubmit="return confirm('Cancel this booking? This cannot be undone.');">
           <?= csrf_field() ?>
           <input type="hidden" name="booking_id" value="<?= $booking_id ?>">
           <input type="hidden" name="booking_action" value="cancel">
           <button type="submit" class="btn btn-outline btn-full">Cancel This Ticket</button>
         </form>
-        <small>Cancelled tickets remain visible in your booking history for reference.</small>
+        <small>Cancelled tickets stay in your booking history.</small>
       </div>
     </div>
+    <?php endif; ?>
   </div>
   <?php endif; ?>
 
+  <?php if ($has_left && $status === 'confirmed'): ?>
   <div class="review-cta">
     <div class="review-cta-stars">&#9733;&#9733;&#9733;&#9733;&#9733;</div>
-    <h3>How was your booking experience?</h3>
+    <h3>How was your trip?</h3>
     <p>Your feedback helps improve SwiftRide for future travellers.</p>
     <div class="review-cta-actions">
       <a href="review.php?booking=<?= $booking_id ?>" class="btn btn-primary">Leave a Review</a>
       <a href="index.php" class="btn btn-outline">Maybe Later</a>
     </div>
   </div>
+  <?php endif; ?>
 </div>
 </body>
 </html>

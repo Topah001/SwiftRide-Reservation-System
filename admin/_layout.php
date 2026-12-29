@@ -37,7 +37,7 @@ function icon($d, $extra='') {
 <aside class="sidebar">
   <a class="sidebar-brand" href="../index.php" title="View Live Site">
     <div class="brand-logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="width:20px;height:20px;color:#fff"><rect x="1" y="3" width="22" height="13" rx="2"/><path d="M5 19h14M3 16l2 3M19 16l2 3"/></svg></div>
-    <span class="brand-text">Safiri<em>Kenya</em></span>
+    <span class="brand-text">Swift<em>Ride</em></span>
     <span class="brand-tag">ADMIN</span>
   </a>
 
@@ -147,6 +147,9 @@ function icon($d, $extra='') {
 
 <!-- ═══════════════════ TOPBAR ═══════════════════ -->
 <header class="topbar">
+  <button type="button" class="menu-btn" aria-label="Menu" aria-expanded="false" onclick="this.setAttribute('aria-expanded', document.body.classList.toggle('menu-open'))">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+  </button>
   <div class="topbar-breadcrumb">
     <div>
       <div class="topbar-title"><?= htmlspecialchars($_page_title) ?></div>
@@ -173,7 +176,7 @@ function icon($d, $extra='') {
 
     <!-- Quick export -->
     <a href="view_bookings.php?export=csv" class="topbar-icon-btn" title="Export Bookings CSV">
-      <span></span>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:16px;height:16px"><path d="M12 3v12m-5-5 5 5 5-5M4 21h16"/></svg>
     </a>
 
     <!-- Admin avatar -->
@@ -184,6 +187,9 @@ function icon($d, $extra='') {
 <!-- ═══════════════════ MAIN ═══════════════════ -->
 <div class="main">
 <div class="main-inner">
+<?php if (!empty($_SESSION['default_password'])): ?>
+<a class="password-warning" href="settings.php">You are using the default admin password, which anyone can look up. Change it in Settings before putting the site online.</a>
+<?php endif; ?>
 
 <script>
 // Live clock

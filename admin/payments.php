@@ -101,11 +101,11 @@ $avg_ticket = $count_comp > 0 ? round($total_rev / $count_comp) : 0;
           <div class="avatar avatar-sm"><?=strtoupper(substr($p['uname'],0,1))?></div>
           <div>
             <div class="user-cell-name"><?=htmlspecialchars($p['uname'])?></div>
-            <div class="user-cell-sub"><?=$p['email']?></div>
+            <div class="user-cell-sub"><?= e($p['email']) ?></div>
           </div>
         </div>
       </td>
-      <td class="fw-600"><?=$p['origin']?> → <?=$p['destination']?></td>
+      <td class="fw-600"><?= e($p['origin']) ?> → <?= e($p['destination']) ?></td>
       <td><span class="badge bb"><?=$p['seat_number']?></span></td>
       <td class="mono fw-700">KES <?=number_format($p['amount'])?></td>
       <td><span class="mono text-xs text-green"><?=$p['mpesa_code']??'—'?></span></td>

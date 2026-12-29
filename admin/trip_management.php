@@ -6,14 +6,18 @@ $active_nav = 'trips';
 assert_admin($conn);
 include('_layout.php');
 
-// Get all routes with passenger lists
+release_unpaid_seats($conn);
+$day = read_date($_GET['date'] ?? '');
+
+// Get the day's trips with their passenger counts
 $trips = mysqli_query($conn,"
   SELECT r.*,b.bus_name,b.bus_number,b.total_seats,b.bus_type,
     COUNT(bk.id) booked_seats,
     COALESCE(SUM(bk.total_price),0) trip_revenue
   FROM routes r
   JOIN buses b ON r.bus_id=b.id
-  LEFT JOIN bookings bk ON bk.route_id=r.id AND bk.status='confirmed'
+  LEFT JOIN bookings bk ON bk.route_id=r.id AND bk.status='confirmed' AND bk.travel_date='$day'
+  WHERE r.travel_date IS NULL OR r.travel_date='$day'
   GROUP BY r.id
   ORDER BY r.departure_time ASC
 ");
@@ -24,7 +28,7 @@ if ($selected_route) {
     $pq = mysqli_query($conn,"
         SELECT bk.*,u.name uname,u.email,u.phone
         FROM bookings bk JOIN users u ON bk.user_id=u.id
-        WHERE bk.route_id=$selected_route AND bk.status='confirmed'
+        WHERE bk.route_id=$selected_route AND bk.status='confirmed' AND bk.travel_date='$day'
         ORDER BY bk.seat_number
     ");
     while($p=mysqli_fetch_assoc($pq)) $passengers[]=$p;
@@ -42,7 +46,8 @@ if ($selected_route) {
   <!-- Trip List -->
   <div class="panel">
     <div class="panel-head">
-      <div class="panel-title">All Trips / Routes</div>
+      <div class="panel-title">Trips on <?=date('d M Y',strtotime($day))?></div>
+      <form method="GET"><input class="form-input" type="date" name="date" value="<?=$day?>" aria-label="Travel date" onchange="this.form.submit()"></form>
       <a href="manage_routes.php" class="btn btn-ghost btn-sm">+ Add Route</a>
     </div>
     <table class="tbl">
@@ -53,8 +58,8 @@ if ($selected_route) {
         $occ_cls=$occ>=80?'pb-red':($occ>=50?'pb-amber':'pb-green');
       ?>
       <tr class="<?=$selected_route==$t['id']?'' : ''?>">
-        <td class="fw-700"><?=$t['origin']?> → <?=$t['destination']?></td>
-        <td class="text-dim text-sm"><?=$t['bus_name']?></td>
+        <td class="fw-700"><?= e($t['origin']) ?> → <?= e($t['destination']) ?></td>
+        <td class="text-dim text-sm"><?= e($t['bus_name']) ?></td>
         <td class="mono"><?=date('H:i',strtotime($t['departure_time']))?></td>
         <td class="mono"><?=$t['booked_seats']?>/<?=$t['total_seats']?></td>
         <td class="mono fw-600 text-green">KES <?=number_format($t['trip_revenue'])?></td>
@@ -64,7 +69,7 @@ if ($selected_route) {
             <span class="mono text-xs"><?=$occ?>%</span>
           </div>
         </td>
-        <td><a href="?route=<?=$t['id']?>" class="btn btn-ghost btn-xs <?=$selected_route==$t['id']?'btn-primary':''?>">Passengers</a></td>
+        <td><a href="?route=<?=$t['id']?>&date=<?=$day?>" class="btn btn-ghost btn-xs <?=$selected_route==$t['id']?'btn-primary':''?>">Passengers</a></td>
       </tr>
       <?php endwhile; ?>
       </tbody>
@@ -101,7 +106,7 @@ if ($selected_route) {
               <div class="avatar avatar-sm"><?=strtoupper(substr($p['uname'],0,1))?></div>
               <div>
                 <div class="user-cell-name"><?=htmlspecialchars($p['uname'])?></div>
-                <div class="user-cell-sub"><?=$p['email']?></div>
+                <div class="user-cell-sub"><?= e($p['email']) ?></div>
               </div>
             </div>
           </td>

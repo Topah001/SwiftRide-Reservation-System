@@ -1,10 +1,10 @@
 <?php
 include('config/db.php');
 
-// Sanitize GET inputs — city names are alphabetic + spaces only
-$origin       = preg_replace('/[^A-Za-z\s]/', '', substr($_GET['origin'] ?? '', 0, 50));
-$destination  = preg_replace('/[^A-Za-z\s]/', '', substr($_GET['destination'] ?? '', 0, 50));
-$date         = preg_match('/^\d{4}-\d{2}-\d{2}$/', $_GET['date'] ?? '') ? $_GET['date'] : date('Y-m-d');
+release_unpaid_seats($conn);
+$origin       = plain_text($_GET['origin'] ?? '');
+$destination  = plain_text($_GET['destination'] ?? '');
+$date         = max(date('Y-m-d'), read_date($_GET['date'] ?? ''));
 $sort         = in_array($_GET['sort'] ?? '', ['cheapest', 'earliest', 'latest'], true) ? $_GET['sort'] : 'earliest';
 $bus_type     = preg_replace('/[^A-Za-z\s]/', '', substr($_GET['bus_type'] ?? '', 0, 50));
 $max_price    = isset($_GET['max_price']) && is_numeric($_GET['max_price']) ? (int)$_GET['max_price'] : 0;
@@ -25,13 +25,13 @@ while ($price_row = mysqli_fetch_assoc($price_query)) {
 if ($origin && $destination) {
     $sql = "
         SELECT r.*, b.bus_name, b.bus_number, b.bus_type, b.total_seats,
-               (SELECT COUNT(*) FROM bookings bk WHERE bk.route_id = r.id AND bk.status != 'cancelled') AS booked_seats
+               (SELECT COUNT(*) FROM bookings bk WHERE bk.route_id = r.id AND bk.travel_date = ? AND bk.status != 'cancelled') AS booked_seats
         FROM routes r
         JOIN buses b ON r.bus_id = b.id
-        WHERE r.origin = ? AND r.destination = ?
+        WHERE r.origin = ? AND r.destination = ? AND (r.travel_date IS NULL OR r.travel_date = ?)
     ";
-    $types = 'ss';
-    $params = [$origin, $destination];
+    $types = 'ssss';
+    $params = [$date, $origin, $destination, $date];
 
     if ($bus_type !== '') {
         $sql .= " AND b.bus_type = ?";
@@ -57,7 +57,9 @@ if ($origin && $destination) {
     $stmt->bind_param($types, ...$params);
     $stmt->execute();
     $res = $stmt->get_result();
-    while ($row = $res->fetch_assoc()) { $results[] = $row; }
+    while ($row = $res->fetch_assoc()) {
+        if (trip_problem($row, $date) === '') $results[] = $row;
+    }
     $stmt->close();
 }
 
@@ -81,7 +83,7 @@ $sort_labels = [
 </head>
 <body>
 <nav>
-  <a class="nav-brand" href="index.php">SwiftRide <span>Bus</span>Pesa</a>
+  <a class="nav-brand" href="index.php">SwiftRide</a>
   <div class="nav-links">
     <?php if (isset($_SESSION['user_id'])): ?>
       <a href="my_bookings.php">My Bookings</a>
@@ -113,7 +115,7 @@ $sort_labels = [
               $origins = mysqli_query($conn, "SELECT DISTINCT origin FROM routes ORDER BY origin");
               while ($row = mysqli_fetch_assoc($origins)):
               ?>
-              <option value="<?= htmlspecialchars($row['origin']) ?>" <?= $origin == $row['origin'] ? 'selected' : '' ?>><?= htmlspecialchars($row['origin']) ?></option>
+              <option value="<?= e($row['origin']) ?>" <?= $origin == $row['origin'] ? 'selected' : '' ?>><?= e($row['origin']) ?></option>
               <?php endwhile; ?>
             </select>
           </div>
@@ -125,13 +127,13 @@ $sort_labels = [
               $dests = mysqli_query($conn, "SELECT DISTINCT destination FROM routes ORDER BY destination");
               while ($row = mysqli_fetch_assoc($dests)):
               ?>
-              <option value="<?= htmlspecialchars($row['destination']) ?>" <?= $destination == $row['destination'] ? 'selected' : '' ?>><?= htmlspecialchars($row['destination']) ?></option>
+              <option value="<?= e($row['destination']) ?>" <?= $destination == $row['destination'] ? 'selected' : '' ?>><?= e($row['destination']) ?></option>
               <?php endwhile; ?>
             </select>
           </div>
           <div class="form-group">
             <label>Date</label>
-            <input type="date" name="date" value="<?= htmlspecialchars($date) ?>" min="<?= date('Y-m-d') ?>" required>
+            <input type="date" name="date" value="<?= htmlspecialchars($date) ?>" min="<?= date('Y-m-d') ?>" max="<?= last_booking_date() ?>" required>
           </div>
           <button type="submit" class="btn btn-primary">Search</button>
         </div>
@@ -201,18 +203,17 @@ $sort_labels = [
 
     <?php if (empty($results)): ?>
       <div class="card text-center search-empty-state">
-        <div class="empty-state-icon">🚌</div>
-        <h3 style="color:var(--primary);margin-bottom:8px">No Buses Match These Filters</h3>
-        <p style="color:var(--muted)">Try a different bus type, increase your budget or change the route and date.</p>
+        <h3 style="color:var(--primary);margin-bottom:8px">No buses found for this day</h3>
+        <p style="color:var(--muted)">Buses that have already left today are not shown. Try another date, bus type or budget.</p>
       </div>
     <?php else: ?>
       <div class="results-stack">
         <?php foreach ($results as $route):
           $dep = date('H:i', strtotime($route['departure_time']));
           $arr = date('H:i', strtotime($route['arrival_time']));
-          $dep_h = (int)date('H', strtotime($route['departure_time']));
-          $arr_h = (int)date('H', strtotime($route['arrival_time']));
-          $dur_h = ($arr_h >= $dep_h) ? ($arr_h - $dep_h) : (24 - $dep_h + $arr_h);
+          $mins = (int)((strtotime($route['arrival_time']) - strtotime($route['departure_time'])) / 60);
+          if ($mins < 0) $mins += 24 * 60; // arrives the next day
+          $trip_time = intdiv($mins, 60) . 'h' . ($mins % 60 ? ' ' . $mins % 60 . 'min' : '');
           $available = $route['total_seats'] - $route['booked_seats'];
         ?>
         <div class="bus-card bus-card-enhanced">
@@ -220,10 +221,10 @@ $sort_labels = [
             <div class="bus-info">
               <div class="bus-header-row">
                 <div>
-                  <h3><?= htmlspecialchars($route['bus_name']) ?></h3>
-                  <p>SwiftRide <?= htmlspecialchars($route['bus_number']) ?> &bull; <?= htmlspecialchars($route['bus_type']) ?></p>
+                  <h3><?= e($route['bus_name']) ?></h3>
+                  <p><?= e($route['bus_number']) ?></p>
                 </div>
-                <span class="bus-type-pill"><?= htmlspecialchars($route['bus_type']) ?></span>
+                <span class="bus-type-pill"><?= e($route['bus_type']) ?></span>
               </div>
               <p style="margin-top:10px">
                 <?php if ($available > 10): ?>
@@ -239,16 +240,16 @@ $sort_labels = [
             <div class="bus-time">
               <div class="time-block">
                 <div class="time"><?= $dep ?></div>
-                <div class="city"><?= htmlspecialchars($route['origin']) ?></div>
+                <div class="city"><?= e($route['origin']) ?></div>
               </div>
               <div class="duration">
-                <span><?= $dur_h ?>h trip</span>
+                <span><?= $trip_time ?></span>
                 <div class="duration-line"></div>
                 <span>direct</span>
               </div>
               <div class="time-block">
                 <div class="time"><?= $arr ?></div>
-                <div class="city"><?= htmlspecialchars($route['destination']) ?></div>
+                <div class="city"><?= e($route['destination']) ?></div>
               </div>
             </div>
           </div>
@@ -276,7 +277,6 @@ $sort_labels = [
 
     <?php else: ?>
     <div class="card text-center search-empty-state">
-      <div class="empty-state-icon">🔎</div>
       <h3 style="color:var(--primary)">Search for Buses Above</h3>
       <p style="color:var(--muted)">Select your origin, destination and date to find available buses and refine them with smart filters.</p>
     </div>

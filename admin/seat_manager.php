@@ -1,19 +1,22 @@
 <?php
 include('../config/db.php');
 $page_title = 'Seat Manager';
-$page_sub   = 'Visual seat availability per bus';
+$page_sub   = 'Seats sold on each trip';
 $active_nav = 'seats';
 assert_admin($conn);
 include('_layout.php');
 
-$sel = isset($_GET['bus']) ? (int)$_GET['bus'] : 0;
-$buses = mysqli_query($conn,"SELECT * FROM buses ORDER BY bus_name");
+$sel   = isset($_GET['route']) ? (int)$_GET['route'] : 0;
+$day   = read_date($_GET['date'] ?? '');
+$trips = mysqli_query($conn,"SELECT r.*,b.bus_name FROM routes r JOIN buses b ON r.bus_id=b.id ORDER BY r.origin,r.destination,r.departure_time");
 
 $bus_info = null; $seats = [];
 if ($sel) {
-    $bus_info = mysqli_fetch_assoc(mysqli_query($conn,"SELECT * FROM buses WHERE id=$sel"));
-    $res = mysqli_query($conn,"SELECT s.*,(SELECT b.id FROM bookings b JOIN routes r ON b.route_id=r.id WHERE r.bus_id=$sel AND b.seat_number=s.seat_number AND b.status='confirmed' LIMIT 1) bid FROM seats s WHERE s.bus_id=$sel ORDER BY s.seat_number");
-    while($s=mysqli_fetch_assoc($res)) $seats[]=$s;
+    $bus_info = mysqli_fetch_assoc(mysqli_query($conn,"SELECT b.*,r.origin,r.destination,r.departure_time FROM routes r JOIN buses b ON r.bus_id=b.id WHERE r.id=$sel"));
+    $sold = [];
+    $res = mysqli_query($conn,"SELECT id,seat_number FROM bookings WHERE route_id=$sel AND travel_date='$day' AND status='confirmed'");
+    while($s=mysqli_fetch_assoc($res)) $sold[(int)$s['seat_number']]=$s['id'];
+    for($n=1;$n<=(int)($bus_info['total_seats']??0);$n++) $seats[]=['seat_number'=>$n,'bid'=>$sold[$n]??null];
 }
 
 $avail  = count(array_filter($seats,fn($s)=>$s['bid']===null));
@@ -24,7 +27,7 @@ $occ    = count($seats)>0?round(($booked/count($seats))*100):0;
 <div class="page-header">
   <div class="page-title-block">
     <div class="page-title">Seat Manager</div>
-    <div class="page-sub">Visual seat availability per bus</div>
+    <div class="page-sub">Choose a trip and a date to see which seats are sold</div>
   </div>
 </div>
 
@@ -32,19 +35,21 @@ $occ    = count($seats)>0?round(($booked/count($seats))*100):0;
   <!-- Selector + stats -->
   <div style="display:flex;flex-direction:column;gap:var(--s2)">
     <div class="panel">
-      <div class="panel-head"><div class="panel-title">Select Bus</div></div>
+      <div class="panel-head"><div class="panel-title">Select Trip</div></div>
       <div class="panel-body">
         <form method="GET">
           <div class="form-group mb-4">
-            <label class="form-label">Choose Bus</label>
-            <select class="form-select" name="bus" onchange="this.form.submit()">
-              <option value="">-- Select a Bus --</option>
-              <?php while($b=mysqli_fetch_assoc($buses)): ?>
-              <option value="<?=$b['id']?>" <?=$sel==$b['id']?'selected':''?>>
-                <?=htmlspecialchars($b['bus_name'])?> (<?=$b['bus_number']?>) — <?=$b['total_seats']?> seats
-              </option>
+            <label class="form-label" for="route">Trip</label>
+            <select class="form-select" id="route" name="route" onchange="this.form.submit()">
+              <option value="">-- Select a trip --</option>
+              <?php while($t=mysqli_fetch_assoc($trips)): ?>
+              <option value="<?=$t['id']?>" <?=$sel==$t['id']?'selected':''?>><?=e($t['origin'])?> → <?=e($t['destination'])?>, <?=date('H:i',strtotime($t['departure_time']))?> (<?=e($t['bus_name'])?>)</option>
               <?php endwhile; ?>
             </select>
+          </div>
+          <div class="form-group mb-4">
+            <label class="form-label" for="day">Travel date</label>
+            <input class="form-input" id="day" type="date" name="date" value="<?=$day?>" onchange="this.form.submit()">
           </div>
         </form>
 
@@ -79,7 +84,7 @@ $occ    = count($seats)>0?round(($booked/count($seats))*100):0;
       <div class="panel-body-sm" style="display:flex;flex-direction:column;gap:10px">
         <div style="display:flex;align-items:center;gap:12px">
           <div class="seat-btn seat-free" style="width:36px;height:32px;font-size:10px">1</div>
-          <span class="text-sm text-dim">Available seat — click to book</span>
+          <span class="text-sm text-dim">Available seat</span>
         </div>
         <div style="display:flex;align-items:center;gap:12px">
           <div class="seat-btn seat-booked" style="width:36px;height:32px;font-size:10px">2</div>
@@ -98,15 +103,15 @@ $occ    = count($seats)>0?round(($booked/count($seats))*100):0;
   <div class="panel">
     <div class="panel-head">
       <div>
-        <div class="panel-title"><?=$bus_info?htmlspecialchars($bus_info['bus_name']).' Seat Map':'Seat Map'?></div>
-        <?php if($bus_info): ?><div class="panel-sub"><?=$bus_info['bus_number']?> · <?=$bus_info['bus_type']?></div><?php endif; ?>
+        <div class="panel-title"><?=$bus_info?e($bus_info['bus_name']).' Seat Map':'Seat Map'?></div>
+        <?php if($bus_info): ?><div class="panel-sub"><?= e($bus_info['bus_number']) ?> · <?= e($bus_info['bus_type']) ?></div><?php endif; ?>
       </div>
     </div>
     <div class="panel-body">
       <?php if(!$bus_info): ?>
         <div style="text-align:center;padding:48px;color:var(--text3)">
           <div style="margin-bottom:12px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" style="width:48px;height:48px;color:#60a5fa"><rect x="1" y="3" width="22" height="13" rx="2"/><path d="M5 19h14M3 16l2 3M19 16l2 3"/></svg></div>
-          <p class="text-sm">Select a bus to view seat layout</p>
+          <p class="text-sm">Select a trip to view its seats</p>
         </div>
       <?php else: ?>
         <!-- Bus front -->
@@ -114,7 +119,7 @@ $occ    = count($seats)>0?round(($booked/count($seats))*100):0;
           DRIVER - FRONT OF BUS
         </div>
 
-        <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;max-width:260px;margin:0 auto">
+        <div style="display:grid;grid-template-columns:repeat(2,1fr) 20px repeat(2,1fr);gap:6px;max-width:260px;margin:0 auto">
           <?php
           $col=0;
           foreach($seats as $s):

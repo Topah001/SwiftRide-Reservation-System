@@ -6,7 +6,8 @@ if (!isset($_SESSION['user_id'])) {
 }
 
 $route_id = safe_int($_GET['route'] ?? 0, 1);
-$date     = preg_match('/^\d{4}-\d{2}-\d{2}$/', $_GET['date'] ?? '') ? $_GET['date'] : date('Y-m-d');
+$date     = read_date($_GET['date'] ?? '');
+release_unpaid_seats($conn);
 
 // Prepared statement — no raw interpolation
 $stmt = $conn->prepare("
@@ -23,14 +24,9 @@ if (!$route) {
     header("Location: search.php"); exit;
 }
 
-// Get booked seats (prepared)
-$booked_seats = [];
-$stmt2 = $conn->prepare("SELECT seat_number FROM bookings WHERE route_id = ? AND status != 'cancelled'");
-$stmt2->bind_param('i', $route_id);
-$stmt2->execute();
-$res = $stmt2->get_result();
-while ($b = $res->fetch_assoc()) { $booked_seats[] = (int)$b['seat_number']; }
-$stmt2->close();
+$problem      = trip_problem($route, $date);
+$booked_seats = taken_seats($conn, $route_id, $date);
+$search_url   = 'search.php?' . http_build_query(['origin' => $route['origin'], 'destination' => $route['destination'], 'date' => $date]);
 
 $dep = date('H:i', strtotime($route['departure_time']));
 $arr = date('H:i', strtotime($route['arrival_time']));
@@ -45,7 +41,7 @@ $arr = date('H:i', strtotime($route['arrival_time']));
 </head>
 <body>
 <nav>
-  <a class="nav-brand" href="index.php">SwiftRide <span>Bus</span>Pesa</a>
+  <a class="nav-brand" href="index.php">SwiftRide</a>
   <div class="nav-links">
     <a href="my_bookings.php">My Bookings</a>
     <a href="logout.php" class="btn-nav">Logout</a>
@@ -53,15 +49,22 @@ $arr = date('H:i', strtotime($route['arrival_time']));
 </nav>
 
 <div class="container">
-  <a href="search.php" style="color:var(--primary);font-size:14px;text-decoration:none">← Back to results</a>
+  <a href="<?= e($search_url) ?>" style="color:var(--primary);font-size:14px;text-decoration:none">← Back to results</a>
   <br><br>
 
-  <div style="display:grid;grid-template-columns:1fr 360px;gap:32px;align-items:start">
+  <?php if (($_GET['error'] ?? '') === 'seat_taken'): ?>
+  <div class="alert alert-error mb-4" role="alert">Someone else has just taken that seat. Please choose another one.</div>
+  <?php endif; ?>
+  <?php if ($problem): ?>
+  <div class="alert alert-error mb-4" role="alert"><?= e($problem) ?> <a href="<?= e($search_url) ?>">Search again</a></div>
+  <?php endif; ?>
+
+  <div class="seat-layout">
 
     <!-- SEAT MAP -->
     <div>
       <h2 class="page-title">Choose Your Seat</h2>
-      <p class="page-subtitle"><?= $route['origin'] ?> → <?= $route['destination'] ?> | <?= $dep ?> - <?= $arr ?> | <?= date('d M Y', strtotime($date)) ?></p>
+      <p class="page-subtitle"><?= e($route['origin']) ?> → <?= e($route['destination']) ?> | <?= $dep ?> - <?= $arr ?> | <?= date('d M Y', strtotime($date)) ?></p>
 
       <div class="seat-map-container">
         <div class="bus-front">SwiftRide DRIVER &nbsp;&nbsp; FRONT</div>
@@ -80,7 +83,7 @@ $arr = date('H:i', strtotime($route['arrival_time']));
 
         <div class="seat-grid" id="seatGrid">
           <?php for ($i = 1; $i <= $route['total_seats']; $i++):
-            $booked = in_array($i, $booked_seats);
+            $booked = $problem || in_array($i, $booked_seats, true);
             // Add aisle gap every 2 seats (seats 2 and 3 in each row of 4)
             $col = (($i - 1) % 4) + 1;
           ?>
@@ -89,6 +92,8 @@ $arr = date('H:i', strtotime($route['arrival_time']));
           <?php endif; ?>
           <button
             class="seat-btn <?= $booked ? 'booked' : '' ?>"
+            type="button"
+            aria-label="Seat <?= $i ?><?= $booked ? ', not available' : '' ?>"
             data-seat="<?= $i ?>"
             <?= $booked ? 'disabled' : '' ?>
             onclick="selectSeat(this, <?= $i ?>, <?= $route['price'] ?>)"
@@ -108,11 +113,11 @@ $arr = date('H:i', strtotime($route['arrival_time']));
         <h3>Booking Summary</h3>
         <div class="summary-row">
           <span>Route</span>
-          <span><?= $route['origin'] ?> → <?= $route['destination'] ?></span>
+          <span><?= e($route['origin']) ?> → <?= e($route['destination']) ?></span>
         </div>
         <div class="summary-row">
           <span>Bus</span>
-          <span><?= $route['bus_name'] ?></span>
+          <span><?= e($route['bus_name']) ?></span>
         </div>
         <div class="summary-row">
           <span>Date</span>

@@ -8,7 +8,8 @@ if (!isset($_SESSION['user_id'])) {
 // ── Sanitize GET inputs
 $route_id = safe_int($_GET['route'] ?? 0, 1);
 $seat_num = safe_int($_GET['seat']  ?? 0, 1, 65);
-$date     = preg_match('/^\d{4}-\d{2}-\d{2}$/', $_GET['date'] ?? '') ? $_GET['date'] : date('Y-m-d');
+$date     = read_date($_GET['date'] ?? '');
+release_unpaid_seats($conn);
 
 // ── Load route via prepared statement (no raw interpolation)
 $stmt = $conn->prepare("SELECT r.*, b.bus_name, b.bus_number, b.bus_type, b.total_seats FROM routes r JOIN buses b ON r.bus_id = b.id WHERE r.id = ? LIMIT 1");
@@ -21,16 +22,16 @@ if (!$route || !$seat_num || $seat_num > (int)$route['total_seats']) {
     header("Location: search.php"); exit;
 }
 
-// ── Check seat availability (prepared)
-$stmt2 = $conn->prepare("SELECT id FROM bookings WHERE route_id = ? AND seat_number = ? AND status != 'cancelled' LIMIT 1");
-$stmt2->bind_param('ii', $route_id, $seat_num);
-$stmt2->execute();
-$stmt2->store_result();
-if ($stmt2->num_rows > 0) {
-    $stmt2->close();
+if (trip_problem($route, $date)) {
+    header("Location: seats.php?route=$route_id&date=$date"); exit;
+}
+if (in_array($seat_num, taken_seats($conn, $route_id, $date), true)) {
     header("Location: seats.php?route=$route_id&date=$date&error=seat_taken"); exit;
 }
-$stmt2->close();
+
+$fare  = (float)$route['price'];
+$fee   = max(0, round((float)setting($conn, 'booking_fee', '0')));
+$total = $fare + $fee;
 
 $dep = date('H:i', strtotime($route['departure_time']));
 $arr = date('H:i', strtotime($route['arrival_time']));
@@ -41,24 +42,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['confirm'])) {
     csrf_verify();
 
     $user_id = (int)$_SESSION['user_id'];
-    $price   = (float)$route['price'];
 
     // Lock the route, then double-check the seat, so two people cannot take the same one
     $conn->begin_transaction();
     $conn->query("SELECT id FROM routes WHERE id=$route_id FOR UPDATE");
-    $taken = $conn->query("SELECT id FROM bookings WHERE route_id=$route_id AND seat_number=$seat_num AND status != 'cancelled' LIMIT 1");
-    if (!$taken || $taken->num_rows > 0) {
+    if (in_array($seat_num, taken_seats($conn, $route_id, $date), true)) {
         $conn->rollback();
         header("Location: seats.php?route=$route_id&date=$date&error=seat_taken"); exit;
     }
 
-    $stmt3 = $conn->prepare("INSERT INTO bookings (user_id, route_id, seat_number, total_price, status) VALUES (?, ?, ?, ?, 'pending')");
-    $stmt3->bind_param('iiid', $user_id, $route_id, $seat_num, $price);
+    $stmt3 = $conn->prepare("INSERT INTO bookings (user_id, route_id, seat_number, travel_date, base_price, booking_fee, total_price, status) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending')");
+    $stmt3->bind_param('iiisddd', $user_id, $route_id, $seat_num, $date, $fare, $fee, $total);
     if ($stmt3->execute()) {
         $booking_id = $stmt3->insert_id;
         $stmt3->close();
         $conn->commit();
-        security_log_event($conn, 'booking_created', $user_id, "route=$route_id seat=$seat_num");
+        security_log_event($conn, 'booking_created', $user_id, "route=$route_id seat=$seat_num date=$date");
         header("Location: payment.php?booking=$booking_id"); exit;
     }
     $stmt3->close();
@@ -75,7 +74,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['confirm'])) {
 </head>
 <body>
 <nav>
-  <a class="nav-brand" href="index.php">SwiftRide <span>Bus</span>Pesa</a>
+  <a class="nav-brand" href="index.php">SwiftRide</a>
   <div class="nav-links">
     <span style="color:rgba(255,255,255,0.6);font-size:13px">Hi, <?= htmlspecialchars($_SESSION['user_name'], ENT_QUOTES, 'UTF-8', false) ?></span>
     <a href="logout.php" class="btn-nav">Logout</a>
@@ -113,8 +112,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['confirm'])) {
   <div class="card mb-4">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px">
       <div>
-        <h3 style="font-size:20px;color:var(--primary)"><?= $route['bus_name'] ?></h3>
-        <p style="color:var(--muted);font-size:14px"><?= $route['bus_number'] ?> &bull; <?= $route['bus_type'] ?></p>
+        <h3 style="font-size:20px;color:var(--primary)"><?= e($route['bus_name']) ?></h3>
+        <p style="color:var(--muted);font-size:14px"><?= e($route['bus_number']) ?> &bull; <?= e($route['bus_type']) ?></p>
       </div>
       <span class="badge badge-success">Seat <?= $seat_num ?></span>
     </div>
@@ -122,7 +121,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['confirm'])) {
     <div style="display:flex;align-items:center;justify-content:space-between;padding:20px;background:#f8f9ff;border-radius:12px;margin-bottom:20px">
       <div style="text-align:center">
         <div style="font-size:28px;font-weight:800;color:var(--dark)"><?= $dep ?></div>
-        <div style="font-size:16px;font-weight:600;color:var(--primary);margin-top:4px"><?= $route['origin'] ?></div>
+        <div style="font-size:16px;font-weight:600;color:var(--primary);margin-top:4px"><?= e($route['origin']) ?></div>
         <div style="font-size:13px;color:var(--muted)"><?= date('d M Y', strtotime($date)) ?></div>
       </div>
       <div style="text-align:center;color:var(--muted)">
@@ -131,7 +130,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['confirm'])) {
       </div>
       <div style="text-align:center">
         <div style="font-size:28px;font-weight:800;color:var(--dark)"><?= $arr ?></div>
-        <div style="font-size:16px;font-weight:600;color:var(--primary);margin-top:4px"><?= $route['destination'] ?></div>
+        <div style="font-size:16px;font-weight:600;color:var(--primary);margin-top:4px"><?= e($route['destination']) ?></div>
         <div style="font-size:13px;color:var(--muted)">Estimated arrival</div>
       </div>
     </div>
@@ -153,16 +152,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['confirm'])) {
     <h3>Payment Summary</h3>
     <div class="summary-row">
       <span>Base Fare</span>
-      <span>KES <?= number_format($route['price']) ?></span>
+      <span>KES <?= number_format($fare) ?></span>
     </div>
     <div class="summary-row">
-      <span>Service Fee</span>
-      <span>KES 0</span>
+      <span>Booking fee</span>
+      <span>KES <?= number_format($fee) ?></span>
     </div>
     <div class="summary-row total">
       <span>Total Amount</span>
-      <span>KES <?= number_format($route['price']) ?></span>
+      <span>KES <?= number_format($total) ?></span>
     </div>
+    <p style="margin-top:12px;font-size:13px">We hold your seat for <?= HOLD_MINUTES ?> minutes while you pay. You can add a promo code on the next page.</p>
   </div>
 
   <form method="POST">
